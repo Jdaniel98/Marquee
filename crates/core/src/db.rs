@@ -78,6 +78,11 @@ const MIGRATIONS: &[&str] = &[
         fetched_at INTEGER NOT NULL
     );
     ",
+    // 4: drop ratings cached by the first parser, which could store an
+    // empty list for answers it failed to read
+    "
+    DELETE FROM ratings_cache;
+    ",
 ];
 
 /// The local SQLite database. One connection behind a mutex: Marquee's

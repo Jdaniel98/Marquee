@@ -191,6 +191,7 @@ pub fn run() {
             commands::ratings,
             commands::mdblist_status,
             commands::mdblist_set_key,
+            commands::mdblist_test,
             commands::mdblist_clear_key,
             commands::tmdb_status,
             commands::tmdb_set_key,

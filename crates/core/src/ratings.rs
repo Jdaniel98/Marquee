@@ -52,25 +52,13 @@ pub struct Rating {
     pub certified: bool,
 }
 
-#[derive(Deserialize)]
-struct MediaResponse {
-    #[serde(default)]
-    ratings: Vec<RawRating>,
-    #[serde(default)]
-    keywords: Vec<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct RawRating {
-    source: String,
-    #[serde(default)]
-    value: Option<f64>,
-    #[serde(default)]
-    score: Option<f64>,
-    #[serde(default)]
-    votes: Option<f64>,
-    #[serde(default)]
-    url: Option<String>,
+/// Reads a number that may arrive as a JSON number or a string.
+fn num(v: Option<&serde_json::Value>) -> Option<f64> {
+    match v? {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => s.trim().trim_end_matches('%').parse().ok(),
+        _ => None,
+    }
 }
 
 fn valid_imdb(id: &str) -> bool {
@@ -103,9 +91,14 @@ fn site_link(url: Option<&str>, host: &str) -> Option<String> {
 }
 
 /// Turns MDBList's answer into the ratings Marquee shows, in display order.
-fn parse(imdb_id: &str, body: MediaResponse) -> Vec<Rating> {
+/// Read field by field, so one odd or missing field (a `null` list, a number
+/// sent as a string) costs that field, not the whole answer.
+fn parse(imdb_id: &str, body: &serde_json::Value) -> Vec<Rating> {
+    let empty = vec![];
+    let list = |name: &str| body.get(name).and_then(|v| v.as_array()).unwrap_or(&empty);
+    let keywords = list("keywords");
     let keyword = |name: &str| {
-        body.keywords.iter().any(|k| {
+        keywords.iter().any(|k| {
             let s = k
                 .get("name")
                 .and_then(|v| v.as_str())
@@ -115,8 +108,12 @@ fn parse(imdb_id: &str, body: MediaResponse) -> Vec<Rating> {
         })
     };
     let mut out: Vec<Rating> = vec![];
-    for r in body.ratings {
-        let (source, max, url) = match r.source.as_str() {
+    for r in list("ratings") {
+        let Some(name) = r.get("source").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let link = r.get("url").and_then(|v| v.as_str());
+        let (source, max, url) = match name.to_ascii_lowercase().as_str() {
             "letterboxd" => (
                 RatingSource::Letterboxd,
                 5.0,
@@ -125,28 +122,24 @@ fn parse(imdb_id: &str, body: MediaResponse) -> Vec<Rating> {
             "tomatoes" => (
                 RatingSource::Tomatoes,
                 100.0,
-                site_link(r.url.as_deref(), "rottentomatoes.com"),
+                site_link(link, "rottentomatoes.com"),
             ),
             "popcorn" | "tomatoesaudience" | "audience" => (
                 RatingSource::Popcorn,
                 100.0,
-                site_link(r.url.as_deref(), "rottentomatoes.com"),
+                site_link(link, "rottentomatoes.com"),
             ),
             "imdb" => (
                 RatingSource::Imdb,
                 10.0,
                 Some(format!("https://www.imdb.com/title/{imdb_id}/")),
             ),
-            "metacritic" => (
-                RatingSource::Metacritic,
-                100.0,
-                site_link(r.url.as_deref(), "metacritic.com"),
-            ),
+            "metacritic" => (RatingSource::Metacritic, 100.0, site_link(link, "metacritic.com")),
             _ => continue,
         };
         // Letterboxd's `value` is out of 5 in single lookups but out of 10
         // in some responses; `score` is always out of 100.
-        let value = match (source, r.value, r.score) {
+        let value = match (source, num(r.get("value")), num(r.get("score"))) {
             (RatingSource::Letterboxd, _, Some(s)) if s > 0.0 => s / 20.0,
             (RatingSource::Letterboxd, Some(v), _) if v > 5.0 => v / 2.0,
             (_, Some(v), _) => v,
@@ -159,7 +152,9 @@ fn parse(imdb_id: &str, body: MediaResponse) -> Vec<Rating> {
             source,
             value: (value * 10.0).round() / 10.0,
             max,
-            votes: r.votes.filter(|v| v.is_finite() && *v > 0.0).map(|v| v as u64),
+            votes: num(r.get("votes"))
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .map(|v| v as u64),
             url,
             certified: match source {
                 RatingSource::Tomatoes => keyword("certified-fresh"),
@@ -181,21 +176,64 @@ impl Core {
         Ok(self.mdblist_key()?.is_some())
     }
 
-    /// Check the key with one lookup, then save it.
-    pub async fn mdblist_set_key(&self, key: &str) -> Result<()> {
+    /// Check the key with one lookup, then save it. The lookup must come
+    /// back with scores, so a key that "works" but returns nothing usable
+    /// is caught here rather than as empty details pages.
+    pub async fn mdblist_set_key(&self, key: &str) -> Result<Vec<Rating>> {
         let key = check_key_shape(key)?;
-        self.mdblist_get(&key, "movie", PROBE_ID).await?;
-        self.set_setting(SETTING_KEY, &key)
+        let ratings = self.mdblist_probe(&key).await?;
+        self.set_setting(SETTING_KEY, &key)?;
+        self.clear_ratings_cache()?;
+        Ok(ratings)
+    }
+
+    /// Look up a well-known film with the saved key, for the Test button.
+    pub async fn mdblist_test(&self) -> Result<Vec<Rating>> {
+        let key = self
+            .mdblist_key()?
+            .ok_or_else(|| Error::Invalid("No MDBList key is set.".into()))?;
+        self.mdblist_probe(&key).await
+    }
+
+    async fn mdblist_probe(&self, key: &str) -> Result<Vec<Rating>> {
+        let body = self.mdblist_get(key, "movie", PROBE_ID).await?.ok_or_else(|| {
+            Error::Invalid(
+                "MDBList didn't find a test film (The Shawshank Redemption). Check the key.".into(),
+            )
+        })?;
+        let ratings = parse(PROBE_ID, &body);
+        if ratings.is_empty() {
+            let keys: Vec<&str> = body
+                .as_object()
+                .map(|o| o.keys().map(String::as_str).take(12).collect())
+                .unwrap_or_default();
+            tracing::warn!(?keys, "MDBList answered without readable ratings");
+            return Err(Error::Invalid(format!(
+                "MDBList answered, but without ratings Marquee can read (fields: {}).",
+                keys.join(", ")
+            )));
+        }
+        Ok(ratings)
+    }
+
+    fn clear_ratings_cache(&self) -> Result<()> {
+        self.db().conn().execute("DELETE FROM ratings_cache", [])?;
+        Ok(())
     }
 
     pub fn mdblist_clear_key(&self) -> Result<()> {
         self.db()
             .conn()
             .execute("DELETE FROM settings WHERE key = ?1", [SETTING_KEY])?;
-        Ok(())
+        self.clear_ratings_cache()
     }
 
-    async fn mdblist_get(&self, key: &str, media_type: &str, imdb_id: &str) -> Result<Option<MediaResponse>> {
+    async fn mdblist_get(
+        &self,
+        key: &str,
+        media_type: &str,
+        imdb_id: &str,
+    ) -> Result<Option<serde_json::Value>> {
         let mut url = url::Url::parse(&format!(
             "{}/imdb/{media_type}/{imdb_id}",
             self.inner.services.mdblist_api
@@ -236,7 +274,7 @@ impl Core {
             }
             return Ok(None);
         }
-        Ok(serde_json::from_value(body).ok())
+        Ok(Some(body))
     }
 
     /// Ratings for a movie or series by IMDb id. `Ok(None)` when no key is
@@ -260,7 +298,16 @@ impl Core {
             return Ok(Some(hit));
         }
         let ratings = match self.mdblist_get(&key, media_type, imdb_id).await? {
-            Some(body) => parse(imdb_id, body),
+            Some(body) => {
+                let r = parse(imdb_id, &body);
+                if r.is_empty() && body.get("ratings").is_none() {
+                    // Not "no ratings" but an answer we didn't understand:
+                    // say so, and don't cache it.
+                    tracing::warn!(%imdb_id, "MDBList answer had no ratings field");
+                    return Err(Error::Invalid("MDBList sent an answer without ratings.".into()));
+                }
+                r
+            }
             None => vec![],
         };
         self.db().conn().execute(
@@ -294,7 +341,7 @@ mod tests {
 
     #[test]
     fn parses_scales_links_and_badges() {
-        let body: MediaResponse = serde_json::from_value(serde_json::json!({
+        let body = serde_json::json!({
             "ratings": [
                 {"source": "imdb", "value": 8.7, "votes": 2_900_000},
                 {"source": "letterboxd", "value": 4.5, "score": 92},
@@ -305,9 +352,8 @@ mod tests {
                 {"source": "tomatoes", "value": 10}
             ],
             "keywords": [{"name": "certified-fresh"}, "rt.verified-hot"]
-        }))
-        .unwrap();
-        let r = parse("tt0111161", body);
+        });
+        let r = parse("tt0111161", &body);
         let sources: Vec<_> = r.iter().map(|r| r.source).collect();
         assert_eq!(
             sources,
@@ -328,6 +374,27 @@ mod tests {
         assert!(r[2].certified);
         assert_eq!(r[2].url, None, "links to other hosts are dropped");
         assert_eq!(r[3].votes, Some(2_900_000));
+    }
+
+    #[test]
+    fn odd_fields_cost_only_themselves() {
+        let body = serde_json::json!({
+            "keywords": null,
+            "ratings": [
+                {"source": "IMDb", "value": "8.1", "votes": "12000"},
+                {"source": "tomatoes", "value": "91%", "url": 7},
+                {"source": null, "value": 3},
+                "garbage"
+            ]
+        });
+        let r = parse("tt1", &body);
+        assert_eq!(r.len(), 2);
+        assert_eq!((r[0].source, r[0].value), (RatingSource::Tomatoes, 91.0));
+        assert_eq!(
+            (r[1].source, r[1].value, r[1].votes),
+            (RatingSource::Imdb, 8.1, Some(12000))
+        );
+        assert!(parse("tt1", &serde_json::json!({"ratings": null})).is_empty());
     }
 
     #[test]

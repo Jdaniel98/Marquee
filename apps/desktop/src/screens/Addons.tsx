@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Puzzle } from "../components/icons";
-import { api, type InstalledAddon, type SkipPrefs, type SubtitlePrefs } from "../lib/api";
+import { api, type InstalledAddon, type Rating, type SkipPrefs, type SubtitlePrefs } from "../lib/api";
 import { COMMON_LANGUAGES, languageName } from "../lib/languages";
 
 function resourceNames(a: InstalledAddon): string[] {
@@ -159,15 +159,18 @@ interface ServiceKeyProps {
   placeholder: string;
   connectedText: string;
   status: () => Promise<boolean>;
-  setKey: (key: string) => Promise<void>;
+  /** Saves the key; may return a line describing what the check found. */
+  setKey: (key: string) => Promise<string | void>;
   clearKey: () => Promise<void>;
+  /** Checks the saved key again and describes the result. */
+  test?: () => Promise<string>;
 }
 
 /**
  * A free API key for an outside service. The key is checked by the core
  * before it's saved, and never comes back to the webview.
  */
-function ServiceKeySettings({ title, lede, service, placeholder, connectedText, status, setKey, clearKey }: ServiceKeyProps) {
+function ServiceKeySettings({ title, lede, service, placeholder, connectedText, status, setKey, clearKey, test }: ServiceKeyProps) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [key, setKeyText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -183,10 +186,10 @@ function ServiceKeySettings({ title, lede, service, placeholder, connectedText, 
     setBusy(true);
     setMessage(null);
     try {
-      await setKey(key);
+      const found = await setKey(key);
       setKeyText("");
       setConfigured(true);
-      setMessage({ text: connectedText, error: false });
+      setMessage({ text: found ? `${connectedText} ${found}` : connectedText, error: false });
     } catch (err) {
       setMessage({ text: String(err), error: true });
     } finally {
@@ -203,6 +206,22 @@ function ServiceKeySettings({ title, lede, service, placeholder, connectedText, 
           <span className="connected">
             <span className="dot ok" /> {service} connected
           </span>
+          {test && (
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setMessage(null);
+                test()
+                  .then((text) => setMessage({ text, error: false }))
+                  .catch((e) => setMessage({ text: String(e), error: true }))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {busy ? "Testing…" : "Test"}
+            </button>
+          )}
           <button
             className="btn"
             onClick={() =>
@@ -238,6 +257,19 @@ function ServiceKeySettings({ title, lede, service, placeholder, connectedText, 
   );
 }
 
+const RATING_NAMES: Record<Rating["source"], string> = {
+  letterboxd: "Letterboxd",
+  tomatoes: "Tomatometer",
+  popcorn: "Popcornmeter",
+  imdb: "IMDb",
+  metacritic: "Metacritic",
+};
+
+const describeProbe = (ratings: Rating[]) =>
+  `Test film, The Shawshank Redemption: ${ratings
+    .map((r) => `${RATING_NAMES[r.source]} ${r.max === 100 ? Math.round(r.value) + (r.source === "metacritic" ? "" : "%") : r.value.toFixed(1)}`)
+    .join(" · ")}.`;
+
 /** Letterboxd, Rotten Tomatoes, IMDb and Metacritic scores, through MDBList. */
 function RatingsSettings() {
   return (
@@ -248,8 +280,9 @@ function RatingsSettings() {
       placeholder="MDBList API key"
       connectedText="Connected. Ratings will show on details pages."
       status={api.mdblistStatus}
-      setKey={api.mdblistSetKey}
+      setKey={(key) => api.mdblistSetKey(key).then(describeProbe)}
       clearKey={api.mdblistClearKey}
+      test={() => api.mdblistTest().then(describeProbe)}
     />
   );
 }

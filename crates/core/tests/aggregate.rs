@@ -545,7 +545,9 @@ async fn ratings_from_mdblist_are_cached() {
     });
     // Key check, then one lookup for the show; the second ask is cached.
     Mock::given(path("/imdb/movie/tt0111161"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ratings": []})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ratings": [{"source": "imdb", "value": 9.3}], "keywords": null
+        })))
         .expect(1)
         .mount(&mdb)
         .await;
@@ -573,7 +575,8 @@ async fn ratings_from_mdblist_are_cached() {
     // No key yet: nothing, and no request.
     assert_eq!(c.ratings("series", "tt0903747").await.unwrap(), None);
     assert!(c.mdblist_set_key("bad key!").await.is_err());
-    c.mdblist_set_key("abcdefghijklmnopqrstuvwxy").await.unwrap();
+    let probe = c.mdblist_set_key("abcdefghijklmnopqrstuvwxy").await.unwrap();
+    assert_eq!(probe[0].value, 9.3, "the key check shows real scores");
     assert!(c.mdblist_configured().unwrap());
 
     for _ in 0..2 {

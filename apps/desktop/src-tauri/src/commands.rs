@@ -446,8 +446,14 @@ pub fn mdblist_status(state: State<'_, AppState>) -> CmdResult<bool> {
 /// Checks the key with MDBList before saving it. The key never goes back
 /// to the webview.
 #[tauri::command]
-pub async fn mdblist_set_key(state: State<'_, AppState>, key: String) -> CmdResult<()> {
+pub async fn mdblist_set_key(state: State<'_, AppState>, key: String) -> CmdResult<Vec<Rating>> {
     state.core()?.mdblist_set_key(&key).await.map_err(err)
+}
+
+/// Look up a well-known film with the saved key, to show it works.
+#[tauri::command]
+pub async fn mdblist_test(state: State<'_, AppState>) -> CmdResult<Vec<Rating>> {
+    state.core()?.mdblist_test().await.map_err(err)
 }
 
 #[tauri::command]
