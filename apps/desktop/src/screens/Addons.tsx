@@ -1,0 +1,135 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowDown, ArrowUp, Plus, Puzzle } from "../components/icons";
+import { api, type InstalledAddon } from "../lib/api";
+
+function resourceNames(a: InstalledAddon): string[] {
+  const labels: Record<string, string> = { catalog: "Catalogs", meta: "Details", stream: "Streams", subtitles: "Subtitles" };
+  return a.manifest.resources
+    .map((r) => (typeof r === "string" ? r : r.name))
+    .map((r) => labels[r])
+    .filter(Boolean);
+}
+
+export function Addons({ onChanged }: { onChanged: () => void }) {
+  const [addons, setAddons] = useState<InstalledAddon[] | null>(null);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+
+  const reload = () =>
+    api
+      .addons()
+      .then(setAddons)
+      .catch((e) => setMessage({ text: String(e), error: true }));
+
+  useEffect(() => {
+    reload();
+  }, []);
+
+  const changed = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      await reload();
+      onChanged();
+    } catch (e) {
+      setMessage({ text: String(e), error: true });
+    }
+  };
+
+  const install = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!url.trim()) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const a = await api.installAddon(url.trim());
+      setMessage({ text: `Installed ${a.manifest.name}.`, error: false });
+      setUrl("");
+      await reload();
+      onChanged();
+    } catch (err) {
+      setMessage({ text: String(err), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const move = (i: number, by: number) => {
+    if (!addons) return;
+    const next = [...addons];
+    const [a] = next.splice(i, 1);
+    next.splice(i + by, 0, a);
+    setAddons(next);
+    changed(api.reorderAddons(next.map((x) => x.url)));
+  };
+
+  return (
+    <main className="page narrow">
+      <p className="eyebrow">Addons</p>
+      <h1 className="page-title">Your sources</h1>
+      <p className="page-lede">
+        Marquee works with Stremio-compatible addons. Addons are asked in this order: put the ones you trust most at the top.
+      </p>
+
+      <form className="source-bar" onSubmit={install}>
+        <Plus className="source-icon" />
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="Paste an addon link (…/manifest.json or stremio://…)"
+          spellCheck={false}
+          autoComplete="off"
+          aria-label="Addon link"
+        />
+        <button type="submit" className="btn primary" disabled={!url.trim() || busy}>
+          {busy ? "Installing…" : "Install"}
+        </button>
+      </form>
+      {message && <p className={message.error ? "sheet-error" : "ok-note"}>{message.text}</p>}
+
+      <ul className="addon-list">
+        {addons?.map((a, i) => (
+          <li key={a.url} className={`addon ${a.enabled ? "" : "off"}`}>
+            <div className="addon-logo">{a.manifest.logo ? <img src={a.manifest.logo} alt="" /> : <Puzzle />}</div>
+            <div className="addon-info">
+              <b>
+                {a.manifest.name} <span className="muted">v{a.manifest.version}</span>
+              </b>
+              {a.manifest.description && <p>{a.manifest.description}</p>}
+              <span className="badges">
+                {resourceNames(a).map((r) => (
+                  <em key={r} className="badge">
+                    {r}
+                  </em>
+                ))}
+              </span>
+            </div>
+            <div className="addon-actions">
+              <label className="switch" title={a.enabled ? "Turn off" : "Turn on"}>
+                <input type="checkbox" checked={a.enabled} onChange={(e) => changed(api.setAddonEnabled(a.url, e.target.checked))} aria-label={`${a.manifest.name} enabled`} />
+                <span />
+              </label>
+              <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                <ArrowUp width={18} height={18} />
+              </button>
+              <button className="icon-btn" disabled={i === addons.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                <ArrowDown width={18} height={18} />
+              </button>
+              {confirm === a.url ? (
+                <button className="btn danger" onClick={() => changed(api.removeAddon(a.url)).then(() => setConfirm(null))}>
+                  Remove
+                </button>
+              ) : (
+                <button className="btn" onClick={() => setConfirm(a.url)}>
+                  Remove…
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {addons?.length === 0 && <p className="muted">No addons installed.</p>}
+    </main>
+  );
+}

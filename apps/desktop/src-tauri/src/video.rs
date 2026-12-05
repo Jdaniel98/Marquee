@@ -47,6 +47,7 @@ fn create_player(app: &AppHandle, mode: RenderMode) -> Result<Arc<Player>, mpv_h
             ..Default::default()
         },
         move |state| {
+            emitter.state::<AppState>().on_player_state(state);
             let _ = emitter.emit("player://state", state);
         },
     )?;

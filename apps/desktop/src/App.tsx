@@ -1,20 +1,47 @@
 import { useCallback, useEffect, useState } from "react";
 import { Hud } from "./components/Hud";
-import { Library } from "./components/Library";
+import { Nav, type Tab } from "./components/Nav";
 import { PlayerView } from "./components/PlayerView";
-import { player, usePlayerState, type SpikeInfo } from "./lib/player";
+import { SourcePicker } from "./components/SourcePicker";
+import type { PlayContext, Progress } from "./lib/api";
+import { handleArrowNav } from "./lib/focus";
+import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
+import { Addons } from "./screens/Addons";
+import { Detail } from "./screens/Detail";
+import { Home } from "./screens/Home";
+import { Lab } from "./screens/Lab";
+import { Search } from "./screens/Search";
 
-type View = { kind: "library" } | { kind: "player"; title: string };
+type Screen =
+  | { name: Tab }
+  | { name: "detail"; kind: string; id: string; preview?: MetaPreview };
+
+interface Picking {
+  kind: string;
+  context: PlayContext;
+  heading: string;
+}
 
 export default function App() {
   const state = usePlayerState();
-  const [view, setView] = useState<View>({ kind: "library" });
+  const [stack, setStack] = useState<Screen[]>([{ name: "home" }]);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
   const [info, setInfo] = useState<SpikeInfo | null>(null);
-  const [showHud, setShowHud] = useState(true);
+  const [showHud, setShowHud] = useState(false);
   const [blurStress, setBlurStress] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  // The player starts after the webview exists; poll briefly until it's ready.
+  const screen = stack[stack.length - 1];
+  const tab: Tab | null = screen.name === "detail" ? null : screen.name;
+
+  const say = useCallback((text: string) => {
+    setToast(text);
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  // The player and core start after the webview exists; poll until ready.
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -33,31 +60,75 @@ export default function App() {
     };
   }, []);
 
-  const play = useCallback(async (source: string, title: string) => {
-    try {
-      await player.load(source);
-      setView({ kind: "player", title });
-    } catch (e) {
-      setToast(String(e));
-      setTimeout(() => setToast(null), 4000);
-    }
-  }, []);
+  const push = (s: Screen) => setStack((st) => [...st, s]);
+  const back = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+  const goTab = (t: Tab) => setStack([{ name: t }]);
+  const open = (kind: string, id: string, preview?: MetaPreview) => push({ name: "detail", kind, id, preview });
 
-  const exit = useCallback(() => {
+  const resume = (p: Progress) => {
+    push({ name: "detail", kind: p.kind, id: p.metaId });
+    setPicking({
+      kind: p.kind,
+      heading: p.name,
+      context: {
+        videoId: p.videoId,
+        metaId: p.metaId,
+        kind: p.kind,
+        name: p.name,
+        poster: p.poster,
+        background: p.background,
+        season: p.season,
+        episode: p.episode,
+      },
+    });
+  };
+
+  const startedPlaying = (title: string, resumedAt: number | null) => {
+    setPicking(null);
+    setPlaying(title);
+    if (resumedAt) say(`Resuming from ${formatTime(resumedAt)}`);
+  };
+
+  const playLab = useCallback(
+    async (source: string, title: string) => {
+      try {
+        await player.load(source);
+        setShowHud(true);
+        setPlaying(title);
+      } catch (e) {
+        say(String(e));
+      }
+    },
+    [say],
+  );
+
+  const exitPlayer = useCallback(() => {
     player.stop().catch(() => {});
-    setView({ kind: "library" });
+    setPlaying(null);
+    setRefreshKey((k) => k + 1);
   }, []);
 
-  // In the player, the page background goes transparent so the video shows through.
-  // In window mode the video is elsewhere, so keep the page opaque.
-  const transparent = view.kind === "player" && info?.mode !== "window";
+  // See-through page while video plays under the webview.
+  const transparent = playing !== null && info?.mode !== "window";
   useEffect(() => {
     document.documentElement.classList.toggle("see-through", transparent);
   }, [transparent]);
 
+  // Keyboard: player shortcuts while playing, arrow navigation elsewhere.
   useEffect(() => {
-    if (view.kind !== "player") return;
     const onKey = (e: KeyboardEvent) => {
+      if (playing === null) {
+        if (picking) return;
+        if (e.key === "Escape" || (e.key === "Backspace" && !(e.target instanceof HTMLInputElement))) {
+          if (stack.length > 1) {
+            e.preventDefault();
+            back();
+          }
+          return;
+        }
+        handleArrowNav(e);
+        return;
+      }
       if (e.target instanceof HTMLInputElement && e.target.type !== "range") return;
       const actions: Record<string, () => void> = {
         " ": () => player.togglePause(),
@@ -70,7 +141,7 @@ export default function App() {
         h: () => setShowHud((v) => !v),
         b: () => setBlurStress((v) => !v),
         ".": () => player.command("frame-step"),
-        Escape: exit,
+        Escape: exitPlayer,
       };
       const act = actions[e.key];
       if (act) {
@@ -80,28 +151,61 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view.kind, state.volume, state.muted, exit]);
+  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer]);
+
+  if (playing !== null) {
+    return (
+      <>
+        <div className="drag-strip" data-tauri-drag-region />
+        <PlayerView
+          title={playing}
+          state={state}
+          showHud={showHud}
+          blurStress={blurStress}
+          onToggleHud={() => setShowHud((v) => !v)}
+          onExit={exitPlayer}
+        />
+        {showHud && <Hud state={state} info={info} blurStress={blurStress} />}
+        {info?.mode === "window" && <p className="window-note">Video is playing in a separate mpv window ({info.platform}).</p>}
+        {toast && <div className="toast info">{toast}</div>}
+      </>
+    );
+  }
 
   return (
     <>
       <div className="drag-strip" data-tauri-drag-region />
-      {view.kind === "library" ? (
-        <Library info={info} onPlay={play} />
+      <Nav tab={tab} canGoBack={stack.length > 1} onTab={goTab} onBack={back} />
+      {info && !info.ready ? (
+        <main className="page center-fill">
+          <span className="spinner" />
+        </main>
       ) : (
         <>
-          <PlayerView
-            title={view.title}
-            state={state}
-            showHud={showHud}
-            blurStress={blurStress}
-            onToggleHud={() => setShowHud((v) => !v)}
-            onExit={exit}
-          />
-          {showHud && <Hud state={state} info={info} blurStress={blurStress} />}
-          {info?.mode === "window" && (
-            <p className="window-note">Video is playing in a separate mpv window ({info.platform}).</p>
+          {screen.name === "home" && <Home key={refreshKey} onOpen={open} onResume={resume} onAddons={() => goTab("addons")} />}
+          {screen.name === "search" && <Search onOpen={open} />}
+          {screen.name === "addons" && <Addons onChanged={() => setRefreshKey((k) => k + 1)} />}
+          {screen.name === "lab" && <Lab info={info} onPlay={playLab} />}
+          {screen.name === "detail" && (
+            <Detail
+              key={`${screen.kind}:${screen.id}`}
+              kind={screen.kind}
+              id={screen.id}
+              preview={screen.preview}
+              refreshKey={refreshKey}
+              onChooseSource={(context, heading) => setPicking({ kind: screen.kind, context, heading })}
+            />
           )}
         </>
+      )}
+      {picking && (
+        <SourcePicker
+          kind={picking.kind}
+          context={picking.context}
+          heading={picking.heading}
+          onPlaying={startedPlaying}
+          onClose={() => setPicking(null)}
+        />
       )}
       {toast && <div className="toast">{toast}</div>}
     </>

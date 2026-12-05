@@ -76,3 +76,49 @@ export const Link = (p: P) => (
     <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   </svg>
 );
+export const Search = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </svg>
+);
+export const Puzzle = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 4.5h4v2a1.5 1.5 0 0 0 3 0v-2h3.5V9h-2a1.5 1.5 0 0 0 0 3h2v7.5H15v-2a1.5 1.5 0 0 0-3 0v2H4.5V15h2a1.5 1.5 0 0 0 0-3h-2V4.5z" />
+  </svg>
+);
+export const Home = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 11l8-6.5 8 6.5V20h-5v-5.5h-6V20H4z" />
+  </svg>
+);
+export const Beaker = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9.5 4h5M10 4v5.5L5 18.5A1.5 1.5 0 0 0 6.3 20.7h11.4a1.5 1.5 0 0 0 1.3-2.2L14 9.5V4" />
+  </svg>
+);
+export const Close = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+export const ArrowUp = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+);
+export const ArrowDown = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </svg>
+);
+export const Plus = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+export const Star = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 4l2.4 5 5.4.7-4 3.7 1 5.4L12 16.3 7.2 18.8l1-5.4-4-3.7 5.4-.7z" fill="currentColor" stroke="none" />
+  </svg>
+);

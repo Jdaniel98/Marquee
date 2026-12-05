@@ -85,14 +85,12 @@ export const player = {
   stop: () => player.command("stop"),
 };
 
-export const catalogTop = (kind: "movie" | "series") => invoke<MetaPreview[]>("catalog_top", { kind });
-
 /** Live player state from the `player://state` event. */
 export function usePlayerState(): PlayerState {
   const [state, setState] = useState<PlayerState>(EMPTY_STATE);
   useEffect(() => {
     let alive = true;
-    player.state().then((s) => alive && setState(s)).catch(() => {});
+    player.state().then((s) => alive && s && setState(s)).catch(() => {});
     const unlisten = listen<PlayerState>("player://state", (e) => setState(e.payload));
     return () => {
       alive = false;

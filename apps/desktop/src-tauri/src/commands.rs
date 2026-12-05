@@ -1,0 +1,226 @@
+//! Commands the UI can call. Every argument from the webview is treated as
+//! untrusted: the player and core check what they're given.
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use addon_client::{Meta, MetaPreview};
+use marquee_core::{CatalogRow, InstalledAddon, Progress, StreamGroup};
+use mpv_host::{LoadOptions, PlayerState, PropValue};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::{AppState, NowPlaying, PlayContext};
+
+type CmdResult<T> = Result<T, String>;
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+// ---------- Player ----------
+
+/// Play a bare URL or file (the spike's source bar). Not tracked.
+#[tauri::command]
+pub fn player_load(state: State<'_, AppState>, source: String) -> CmdResult<()> {
+    *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    state.player()?.load(&source).map_err(err)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayRequest {
+    url: String,
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
+    item: PlayContext,
+    /// Start from the beginning even if there's saved progress.
+    #[serde(default)]
+    from_start: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayResult {
+    /// Where playback resumed, if it did.
+    resumed_at: Option<f64>,
+}
+
+/// Play a title's stream, resuming where it was left and saving progress.
+#[tauri::command]
+pub fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<PlayResult> {
+    let core = state.core()?;
+    let resumed_at = if req.from_start {
+        None
+    } else {
+        core.progress(&req.item.video_id)
+            .map_err(err)?
+            .filter(|p| !p.finished && p.position >= 30.0)
+            .map(|p| (p.position - 5.0).max(0.0))
+    };
+    let opts = LoadOptions {
+        start: resumed_at,
+        headers: req.headers.into_iter().collect(),
+    };
+    state.player()?.load_with(&req.url, &opts).map_err(err)?;
+    *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = Some(NowPlaying {
+        ctx: req.item,
+        last_saved: Instant::now(),
+        last_position: resumed_at.unwrap_or(0.0),
+    });
+    Ok(PlayResult { resumed_at })
+}
+
+#[tauri::command]
+pub fn player_command(state: State<'_, AppState>, name: String, args: Vec<String>) -> CmdResult<()> {
+    if name == "stop" {
+        *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+    state.player()?.command(&name, &args).map_err(err)
+}
+
+#[tauri::command]
+pub fn player_set(state: State<'_, AppState>, name: String, value: PropValue) -> CmdResult<()> {
+    state.player()?.set_property(&name, value).map_err(err)
+}
+
+#[tauri::command]
+pub fn player_state(state: State<'_, AppState>) -> CmdResult<PlayerState> {
+    Ok(state.player()?.state())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpikeInfo {
+    mode: &'static str,
+    platform: &'static str,
+    mpv_version: Option<String>,
+    ready: bool,
+}
+
+#[tauri::command]
+pub fn spike_info(state: State<'_, AppState>) -> SpikeInfo {
+    let p = state.player.get();
+    SpikeInfo {
+        mode: state.mode.as_str(),
+        platform: std::env::consts::OS,
+        mpv_version: p.and_then(|p| p.get_string("mpv-version")),
+        ready: p.is_some() && state.core.get().is_some(),
+    }
+}
+
+// ---------- Browse ----------
+
+#[tauri::command]
+pub fn home_rows(state: State<'_, AppState>) -> CmdResult<Vec<CatalogRow>> {
+    state.core()?.home_rows().map_err(err)
+}
+
+#[tauri::command]
+pub async fn catalog(
+    state: State<'_, AppState>,
+    addon_url: String,
+    kind: String,
+    id: String,
+    skip: Option<u32>,
+    genre: Option<String>,
+) -> CmdResult<Vec<MetaPreview>> {
+    let skip = skip.filter(|s| *s > 0).map(|s| s.to_string());
+    let mut extra: Vec<(&str, &str)> = vec![];
+    if let Some(g) = genre.as_deref() {
+        extra.push(("genre", g));
+    }
+    if let Some(s) = skip.as_deref() {
+        extra.push(("skip", s));
+    }
+    state
+        .core()?
+        .catalog(&addon_url, &kind, &id, &extra)
+        .await
+        .map_err(err)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchRow {
+    row: CatalogRow,
+    items: Vec<MetaPreview>,
+}
+
+#[tauri::command]
+pub async fn search(state: State<'_, AppState>, query: String) -> CmdResult<Vec<SearchRow>> {
+    if query.len() > 200 {
+        return Err("Search is too long.".into());
+    }
+    let rows = state.core()?.search(&query).await.map_err(err)?;
+    Ok(rows
+        .into_iter()
+        .map(|(row, items)| SearchRow { row, items })
+        .collect())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaDetails {
+    meta: Meta,
+    progress: Vec<Progress>,
+}
+
+#[tauri::command]
+pub async fn meta(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<MetaDetails> {
+    let core = state.core()?;
+    let meta = core.meta(&kind, &id).await.map_err(err)?;
+    let progress = core.progress_for_meta(&meta.id).map_err(err)?;
+    Ok(MetaDetails { meta, progress })
+}
+
+/// Streams arrive on `on_group`, one message per addon, fastest first.
+/// Resolves with the number of addons asked once all have answered.
+#[tauri::command]
+pub async fn streams(
+    state: State<'_, AppState>,
+    kind: String,
+    id: String,
+    on_group: Channel<StreamGroup>,
+) -> CmdResult<usize> {
+    state
+        .core()?
+        .streams(&kind, &id, |g| {
+            let _ = on_group.send(g);
+        })
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn continue_watching(state: State<'_, AppState>) -> CmdResult<Vec<Progress>> {
+    state.core()?.continue_watching(20).map_err(err)
+}
+
+// ---------- Addons ----------
+
+#[tauri::command]
+pub fn addons_list(state: State<'_, AppState>) -> CmdResult<Vec<InstalledAddon>> {
+    state.core()?.addons().map_err(err)
+}
+
+#[tauri::command]
+pub async fn addon_install(state: State<'_, AppState>, url: String) -> CmdResult<InstalledAddon> {
+    state.core()?.install_addon(&url).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn addon_remove(state: State<'_, AppState>, url: String) -> CmdResult<()> {
+    state.core()?.remove_addon(&url).map_err(err)
+}
+
+#[tauri::command]
+pub fn addon_set_enabled(state: State<'_, AppState>, url: String, enabled: bool) -> CmdResult<()> {
+    state.core()?.set_addon_enabled(&url, enabled).map_err(err)
+}
+
+#[tauri::command]
+pub fn addons_reorder(state: State<'_, AppState>, urls: Vec<String>) -> CmdResult<()> {
+    state.core()?.reorder_addons(&urls).map_err(err)
+}

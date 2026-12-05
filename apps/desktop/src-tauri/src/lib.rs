@@ -1,90 +1,100 @@
-//! Marquee desktop shell: Tauri window, player commands, and a catalog call
-//! for the spike UI.
+//! Marquee desktop shell: Tauri window, commands for the UI, and the glue
+//! between the player and the app core.
 
+mod commands;
 mod video;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
-use addon_client::{AddonClient, ClientConfig, MetaPreview};
-use mpv_host::{Player, PlayerState, PropValue};
-use serde::Serialize;
-use tauri::{Manager, State};
+use addon_client::ClientConfig;
+use marquee_core::{Core, ProgressUpdate};
+use mpv_host::{Player, PlayerState};
+use serde::Deserialize;
+use tauri::Manager;
 
-/// Shared state. The player is created once the webview exists, so it
-/// starts empty and commands fail politely until it's ready.
+/// Shared state. The player and core start during setup, so commands that
+/// run before they're ready get a polite error instead of a panic.
 pub struct AppState {
     player: OnceLock<Arc<Player>>,
-    addons: AddonClient,
+    core: OnceLock<Core>,
+    now_playing: Mutex<Option<NowPlaying>>,
     mode: video::Mode,
 }
 
-type CmdResult<T> = Result<T, String>;
-
-fn player(state: &AppState) -> CmdResult<&Arc<Player>> {
-    state
-        .player
-        .get()
-        .ok_or_else(|| "The player is still starting.".to_owned())
-}
-
-#[tauri::command]
-fn player_load(state: State<'_, AppState>, source: String) -> CmdResult<()> {
-    player(&state)?.load(&source).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn player_command(state: State<'_, AppState>, name: String, args: Vec<String>) -> CmdResult<()> {
-    player(&state)?.command(&name, &args).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn player_set(state: State<'_, AppState>, name: String, value: PropValue) -> CmdResult<()> {
-    player(&state)?
-        .set_property(&name, value)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn player_state(state: State<'_, AppState>) -> CmdResult<PlayerState> {
-    Ok(player(&state)?.state())
-}
-
-#[derive(Serialize)]
+/// What's in the player, so progress can be saved against the right title.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SpikeInfo {
-    mode: &'static str,
-    platform: &'static str,
-    mpv_version: Option<String>,
-    ready: bool,
+pub struct PlayContext {
+    pub video_id: String,
+    pub meta_id: String,
+    pub kind: String,
+    pub name: String,
+    pub poster: Option<String>,
+    pub background: Option<String>,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
 }
 
-#[tauri::command]
-fn spike_info(state: State<'_, AppState>) -> SpikeInfo {
-    let p = state.player.get();
-    SpikeInfo {
-        mode: state.mode.as_str(),
-        platform: std::env::consts::OS,
-        mpv_version: p.and_then(|p| p.get_string("mpv-version")),
-        ready: p.is_some(),
-    }
+struct NowPlaying {
+    ctx: PlayContext,
+    last_saved: Instant,
+    last_position: f64,
 }
 
-/// Top titles from Cinemeta, for the spike's poster row.
-#[tauri::command]
-async fn catalog_top(state: State<'_, AppState>, kind: String) -> CmdResult<Vec<MetaPreview>> {
-    if kind != "movie" && kind != "series" {
-        return Err("kind must be movie or series".into());
+/// How often progress is written while playing.
+const SAVE_EVERY: Duration = Duration::from_secs(10);
+
+impl AppState {
+    fn player(&self) -> Result<&Arc<Player>, String> {
+        self.player
+            .get()
+            .ok_or_else(|| "The player is still starting.".to_owned())
     }
-    let addon = state
-        .addons
-        .parse_url(addon_client::CINEMETA_URL)
-        .map_err(|e| e.to_string())?;
-    let res = state
-        .addons
-        .catalog(&addon, &kind, "top", &[])
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(res.metas.into_iter().take(20).collect())
+
+    fn core(&self) -> Result<&Core, String> {
+        self.core
+            .get()
+            .ok_or_else(|| "Marquee is still starting.".to_owned())
+    }
+
+    /// Called from the player's event thread on every state report.
+    fn on_player_state(&self, state: &PlayerState) {
+        let Some(core) = self.core.get() else { return };
+        let mut guard = self.now_playing.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(np) = guard.as_mut() else { return };
+        let (Some(position), Some(duration)) = (state.position, state.duration) else {
+            return;
+        };
+        if !state.loaded || duration <= 0.0 {
+            return;
+        }
+        let moved = (position - np.last_position).abs();
+        let due = np.last_saved.elapsed() >= SAVE_EVERY || state.paused || state.ended || moved > 30.0;
+        if !due || moved < 0.5 {
+            return;
+        }
+        let c = &np.ctx;
+        let update = ProgressUpdate {
+            video_id: c.video_id.clone(),
+            meta_id: c.meta_id.clone(),
+            kind: c.kind.clone(),
+            name: c.name.clone(),
+            poster: c.poster.clone(),
+            background: c.background.clone(),
+            season: c.season,
+            episode: c.episode,
+            position: if state.ended { duration } else { position },
+            duration,
+        };
+        match core.save_progress(&update) {
+            Ok(()) => {
+                np.last_saved = Instant::now();
+                np.last_position = position;
+            }
+            Err(e) => tracing::warn!(error = %e, "couldn't save progress"),
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -97,17 +107,27 @@ pub fn run() {
         .init();
 
     let mode = video::Mode::from_env();
-    let addons = AddonClient::new(ClientConfig::default()).expect("HTTP client");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             player: OnceLock::new(),
-            addons,
+            core: OnceLock::new(),
+            now_playing: Mutex::new(None),
             mode,
         })
         .setup(move |app| {
+            let db_path = app.path().app_data_dir()?.join("marquee.db");
+            let core = Core::open(&db_path, ClientConfig::default())
+                .map_err(|e| format!("couldn't open {}: {e}", db_path.display()))?;
+            let refresh = core.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = refresh.refresh_manifests().await {
+                    tracing::warn!(error = %e, "manifest refresh failed");
+                }
+            });
+            let _ = app.state::<AppState>().core.set(core);
             video::setup(app.handle().clone(), mode)?;
             Ok(())
         })
@@ -120,12 +140,23 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            player_load,
-            player_command,
-            player_set,
-            player_state,
-            spike_info,
-            catalog_top
+            commands::player_load,
+            commands::player_play,
+            commands::player_command,
+            commands::player_set,
+            commands::player_state,
+            commands::spike_info,
+            commands::home_rows,
+            commands::catalog,
+            commands::search,
+            commands::meta,
+            commands::streams,
+            commands::continue_watching,
+            commands::addons_list,
+            commands::addon_install,
+            commands::addon_remove,
+            commands::addon_set_enabled,
+            commands::addons_reorder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Marquee");

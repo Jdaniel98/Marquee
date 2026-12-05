@@ -4,7 +4,7 @@
 
 A fast, beautiful desktop client for Stremio-compatible streaming addons. Marquee aims for the feel of Apple TV on the Mac: big artwork, instant navigation, and a player that gets out of the way.
 
-> **Status:** Phase 0, the playback spike. Not usable yet. See [docs/spike.md](docs/spike.md).
+> **Status:** early development. The playback spike (Phase 0, [docs/spike.md](docs/spike.md)) is waiting on Mac test results, and the Phase 1 core loop is in progress: addons, Home, details, source picking and resume.
 
 ## What it will do
 
@@ -24,6 +24,7 @@ apps/desktop          Tauri 2 shell and React 19 UI
   src-tauri/          Rust: window, commands, video surface setup
   src/                TypeScript: library and player screens
 crates/addon-client   Stremio addon protocol: manifests, routing, catalogs, streams
+crates/core           App core: SQLite storage, installed addons, results combined across addons
 crates/mpv-host       libmpv wrapper and the macOS video surface under the webview
 docs/                 Spike plan and results
 ```
