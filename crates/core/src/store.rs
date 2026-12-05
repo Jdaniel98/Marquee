@@ -275,6 +275,9 @@ pub struct ProgressUpdate {
     pub episode: Option<u32>,
     pub position: f64,
     pub duration: f64,
+    /// For the Diary; not kept with progress.
+    #[serde(default)]
+    pub episode_title: Option<String>,
 }
 
 /// Past this share of the runtime, a video counts as watched (credits).
@@ -283,13 +286,25 @@ const FINISHED_AT: f64 = 0.92;
 const MIN_RESUME_SECS: f64 = 30.0;
 
 impl Core {
-    pub fn save_progress(&self, u: &ProgressUpdate) -> Result<()> {
+    /// Saves where playback is. The first time a video passes the finish
+    /// point, it's logged to the Diary, and the new entry is returned.
+    pub fn save_progress(&self, u: &ProgressUpdate) -> Result<Option<crate::DiaryEntry>> {
         if !(u.position.is_finite() && u.duration.is_finite()) || u.position < 0.0 || u.duration <= 0.0 {
             return Err(Error::Invalid(
                 "position and duration must be positive numbers".into(),
             ));
         }
         let finished = u.position / u.duration >= FINISHED_AT;
+        let was_finished: bool = self
+            .db()
+            .conn()
+            .query_row(
+                "SELECT finished FROM progress WHERE video_id = ?1",
+                [&u.video_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(false);
         self.db().conn().execute(
             "INSERT INTO progress (video_id, meta_id, kind, name, poster, background, season, episode,
                                    position, duration, finished, updated_at)
@@ -315,7 +330,10 @@ impl Core {
                 now()
             ],
         )?;
-        Ok(())
+        if finished && !was_finished {
+            return self.diary_auto_log(u);
+        }
+        Ok(None)
     }
 
     pub fn progress(&self, video_id: &str) -> Result<Option<Progress>> {
@@ -420,6 +438,7 @@ mod tests {
 
     fn update(video: &str, meta: &str, pos: f64) -> ProgressUpdate {
         ProgressUpdate {
+            episode_title: None,
             video_id: video.into(),
             meta_id: meta.into(),
             kind: "series".into(),

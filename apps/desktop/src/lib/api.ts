@@ -228,6 +228,66 @@ export interface PlayContext {
   background?: string | null;
   season?: number | null;
   episode?: number | null;
+  /** For the Diary. */
+  episodeTitle?: string | null;
+}
+
+/** Mirrors `marquee_core::DiaryEntry`. */
+export interface DiaryEntry {
+  id: number;
+  metaId: string;
+  videoId: string;
+  kind: string;
+  name: string;
+  poster: string | null;
+  background: string | null;
+  season: number | null;
+  episode: number | null;
+  episodeTitle: string | null;
+  /** Milliseconds since the epoch. */
+  watchedAt: number;
+  /** Half-stars, 1–10. */
+  rating: number | null;
+  liked: boolean;
+  note: string | null;
+  rewatch: boolean;
+  runtime: number | null;
+  auto: boolean;
+}
+
+export interface DiaryInput {
+  metaId: string;
+  videoId?: string | null;
+  kind: string;
+  name: string;
+  poster?: string | null;
+  background?: string | null;
+  season?: number | null;
+  episode?: number | null;
+  episodeTitle?: string | null;
+  watchedAt?: number | null;
+  rating?: number | null;
+  liked?: boolean;
+  note?: string | null;
+}
+
+export interface DiaryEdit {
+  watchedAt?: number | null;
+  rating: number | null;
+  liked: boolean;
+  note: string | null;
+  rewatch: boolean;
+}
+
+export interface DiaryStats {
+  entries: number;
+  films: number;
+  episodes: number;
+  shows: number;
+  minutes: number;
+  averageRating: number | null;
+  liked: number;
+  years: number[];
 }
 
 export const api = {
@@ -261,6 +321,12 @@ export const api = {
   setSkipPrefs: (prefs: SkipPrefs) => invoke<void>("set_skip_prefs", { prefs }),
 
   episodeArt: (metaId: string, season: number) => invoke<EpisodeArt[] | null>("episode_art", { metaId, season }),
+  diary: (year: number | null, before?: number | null) => invoke<DiaryEntry[]>("diary", { year, before: before ?? null }),
+  diaryStats: (year: number | null) => invoke<DiaryStats>("diary_stats", { year }),
+  diaryForTitle: (metaId: string) => invoke<DiaryEntry[]>("diary_for_title", { metaId }),
+  diaryAdd: (input: DiaryInput) => invoke<DiaryEntry>("diary_add", { input }),
+  diaryUpdate: (id: number, edit: DiaryEdit) => invoke<DiaryEntry>("diary_update", { id, edit }),
+  diaryDelete: (id: number) => invoke<void>("diary_delete", { id }),
   ratings: (kind: string, id: string) => invoke<Rating[] | null>("ratings", { kind, id }),
   mdblistStatus: () => invoke<boolean>("mdblist_status"),
   mdblistSetKey: (key: string) => invoke<Rating[]>("mdblist_set_key", { key }),

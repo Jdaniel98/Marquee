@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use addon_client::ClientConfig;
-use marquee_core::{Core, ProgressUpdate};
+use marquee_core::{Core, DiaryEntry, ProgressUpdate};
 use mpv_host::{Player, PlayerState};
 use serde::Deserialize;
 use tauri::Manager;
@@ -34,6 +34,8 @@ pub struct PlayContext {
     pub background: Option<String>,
     pub season: Option<u32>,
     pub episode: Option<u32>,
+    #[serde(default)]
+    pub episode_title: Option<String>,
 }
 
 struct NowPlaying {
@@ -58,21 +60,22 @@ impl AppState {
             .ok_or_else(|| "Marquee is still starting.".to_owned())
     }
 
-    /// Called from the player's event thread on every state report.
-    fn on_player_state(&self, state: &PlayerState) {
-        let Some(core) = self.core.get() else { return };
+    /// Called from the player's event thread on every state report. Returns
+    /// a Diary entry when this report finished a video for the first time.
+    fn on_player_state(&self, state: &PlayerState) -> Option<DiaryEntry> {
+        let core = self.core.get()?;
         let mut guard = self.now_playing.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(np) = guard.as_mut() else { return };
+        let np = guard.as_mut()?;
         let (Some(position), Some(duration)) = (state.position, state.duration) else {
-            return;
+            return None;
         };
         if !state.loaded || duration <= 0.0 {
-            return;
+            return None;
         }
         let moved = (position - np.last_position).abs();
         let due = np.last_saved.elapsed() >= SAVE_EVERY || state.paused || state.ended || moved > 30.0;
         if !due || moved < 0.5 {
-            return;
+            return None;
         }
         let c = &np.ctx;
         let update = ProgressUpdate {
@@ -86,13 +89,18 @@ impl AppState {
             episode: c.episode,
             position: if state.ended { duration } else { position },
             duration,
+            episode_title: c.episode_title.clone(),
         };
         match core.save_progress(&update) {
-            Ok(()) => {
+            Ok(logged) => {
                 np.last_saved = Instant::now();
                 np.last_position = position;
+                logged
             }
-            Err(e) => tracing::warn!(error = %e, "couldn't save progress"),
+            Err(e) => {
+                tracing::warn!(error = %e, "couldn't save progress");
+                None
+            }
         }
     }
 }
@@ -188,6 +196,12 @@ pub fn run() {
             commands::subtitle_prefs,
             commands::set_subtitle_prefs,
             commands::episode_art,
+            commands::diary,
+            commands::diary_stats,
+            commands::diary_for_title,
+            commands::diary_add,
+            commands::diary_update,
+            commands::diary_delete,
             commands::ratings,
             commands::mdblist_status,
             commands::mdblist_set_key,

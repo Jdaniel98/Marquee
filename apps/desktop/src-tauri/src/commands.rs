@@ -6,8 +6,9 @@ use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
 use marquee_core::{
-    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, Rating, SavedTitle, Segment,
-    SkipPrefs, SkipQuery, StreamGroup, SubtitlePrefs, SubtitleSource, TitleRef, UpNext,
+    CatalogRow, DiaryEdit, DiaryEntry, DiaryInput, DiaryStats, EpisodeArt, InstalledAddon, Memberships,
+    Playlist, Progress, Rating, SavedTitle, Segment, SkipPrefs, SkipQuery, StreamGroup, SubtitlePrefs,
+    SubtitleSource, TitleRef, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -427,6 +428,42 @@ pub async fn tmdb_set_key(state: State<'_, AppState>, key: String) -> CmdResult<
 #[tauri::command]
 pub fn tmdb_clear_key(state: State<'_, AppState>) -> CmdResult<()> {
     state.core()?.tmdb_clear_key().map_err(err)
+}
+
+// ---------- Diary ----------
+
+#[tauri::command]
+pub fn diary(
+    state: State<'_, AppState>,
+    year: Option<i32>,
+    before: Option<i64>,
+) -> CmdResult<Vec<DiaryEntry>> {
+    state.core()?.diary(year, before, 200).map_err(err)
+}
+
+#[tauri::command]
+pub fn diary_stats(state: State<'_, AppState>, year: Option<i32>) -> CmdResult<DiaryStats> {
+    state.core()?.diary_stats(year).map_err(err)
+}
+
+#[tauri::command]
+pub fn diary_for_title(state: State<'_, AppState>, meta_id: String) -> CmdResult<Vec<DiaryEntry>> {
+    state.core()?.diary_for_title(&meta_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn diary_add(state: State<'_, AppState>, input: DiaryInput) -> CmdResult<DiaryEntry> {
+    state.core()?.diary_add(input).map_err(err)
+}
+
+#[tauri::command]
+pub fn diary_update(state: State<'_, AppState>, id: i64, edit: DiaryEdit) -> CmdResult<DiaryEntry> {
+    state.core()?.diary_update(id, edit).map_err(err)
+}
+
+#[tauri::command]
+pub fn diary_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    state.core()?.diary_delete(id).map_err(err)
 }
 
 // ---------- Ratings ----------

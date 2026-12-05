@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Play } from "../components/icons";
+import { Calendar, Heart, Play } from "../components/icons";
+import { StarRating } from "../components/Stars";
 import { RatingsRow } from "../components/RatingsRow";
 import { EpisodeCard } from "../components/EpisodeCard";
 import { SaveControls } from "../components/SaveControls";
-import { api, episodeLabel, titleRefFromMeta, type EpisodeArt, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
+import { api, episodeLabel, titleRefFromMeta, type DiaryEntry, type DiaryInput, type EpisodeArt, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
 import { formatTime, type MetaPreview } from "../lib/player";
 
 interface Props {
@@ -12,6 +13,10 @@ interface Props {
   preview?: MetaPreview;
   /** Bumped when returning from the player, to reload progress. */
   refreshKey: number;
+  diaryVersion: number;
+  onLog: (input: DiaryInput) => void;
+  onEditDiary: (entry: DiaryEntry) => void;
+  onShowDiary: () => void;
   onChooseSource: (context: PlayContext, heading: string) => void;
 }
 
@@ -25,6 +30,7 @@ function contextFor(meta: Meta, video?: Video): PlayContext {
     background: meta.background,
     season: video?.season ?? null,
     episode: video?.episode ?? null,
+    episodeTitle: video?.title ?? null,
   };
 }
 
@@ -44,7 +50,38 @@ function People({ label, names }: { label: string; names: string[] }) {
   );
 }
 
-export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props) {
+/** "Watched 3 times · last 5 Dec ★★★★" for films, "12 episodes logged" for series. */
+function WatchedLine({ entries, isSeries, onEdit, onShowDiary }: { entries: DiaryEntry[]; isSeries: boolean; onEdit: (e: DiaryEntry) => void; onShowDiary: () => void }) {
+  if (entries.length === 0) return null;
+  const last = entries[0];
+  const when = new Date(last.watchedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  if (isSeries) {
+    const episodes = new Set(entries.filter((e) => e.videoId !== e.metaId).map((e) => e.videoId)).size;
+    const ep = episodeLabel(last.season, last.episode);
+    return (
+      <button className="watched-line" onClick={onShowDiary}>
+        <Calendar width={15} height={15} />
+        {episodes > 0 ? `${episodes} ${episodes === 1 ? "episode" : "episodes"} logged` : "Logged"} · last {ep ? `${ep} on ` : ""}
+        {when}
+      </button>
+    );
+  }
+  const times = entries.length;
+  return (
+    <button className="watched-line" onClick={() => onEdit(last)} title="Edit your latest diary entry">
+      <Calendar width={15} height={15} />
+      {times === 1 ? `Watched ${when}` : `Watched ${times} times · last ${when}`}
+      <StarRating value={last.rating} size={13} />
+      {last.liked && <Heart filled width={14} height={14} className="liked" />}
+    </button>
+  );
+}
+
+export function Detail({ kind, id, preview, refreshKey, diaryVersion, onLog, onEditDiary, onShowDiary, onChooseSource }: Props) {
+  const [diary, setDiary] = useState<DiaryEntry[]>([]);
+  useEffect(() => {
+    api.diaryForTitle(id).then(setDiary).catch(() => {});
+  }, [id, diaryVersion, refreshKey]);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [progress, setProgress] = useState<Progress[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +181,7 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
             .join("  ·  ")}
         </p>
         <RatingsRow kind={kind} id={id} fallbackImdb={shown?.imdbRating} />
+        <WatchedLine entries={diary} isSeries={isSeries} onEdit={onEditDiary} onShowDiary={onShowDiary} />
         {shown?.description && <p className="hero-desc wide">{shown.description}</p>}
 
         <div className="actions" data-row>
@@ -151,6 +189,18 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
             <Play width={18} height={18} /> {resumeLabel ?? (isSeries ? "Play first episode" : "Play")}
           </button>
           {meta && <SaveControls title={titleRefFromMeta(meta)} />}
+          {meta && (
+            <button
+              className="btn big"
+              data-focusable
+              title="Log a watch to your Diary"
+              onClick={() =>
+                onLog({ metaId: meta.id, kind: meta.type, name: meta.name, poster: meta.poster, background: meta.background })
+              }
+            >
+              <Calendar width={16} height={16} /> Log
+            </button>
+          )}
         </div>
         {error && <p className="sheet-error">{error}</p>}
       </section>

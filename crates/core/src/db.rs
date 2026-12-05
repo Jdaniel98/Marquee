@@ -83,6 +83,31 @@ const MIGRATIONS: &[&str] = &[
     "
     DELETE FROM ratings_cache;
     ",
+    // 5: the Diary
+    "
+    CREATE TABLE diary (
+        id            INTEGER PRIMARY KEY,
+        meta_id       TEXT NOT NULL,
+        video_id      TEXT NOT NULL,
+        kind          TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        poster        TEXT,
+        background    TEXT,
+        season        INTEGER,
+        episode       INTEGER,
+        episode_title TEXT,
+        watched_at    INTEGER NOT NULL,
+        rating        INTEGER CHECK (rating BETWEEN 1 AND 10),
+        liked         INTEGER NOT NULL DEFAULT 0,
+        note          TEXT,
+        rewatch       INTEGER NOT NULL DEFAULT 0,
+        runtime       INTEGER,
+        auto          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX diary_by_time ON diary (watched_at DESC);
+    CREATE INDEX diary_by_title ON diary (meta_id);
+    CREATE INDEX diary_by_video ON diary (video_id, watched_at);
+    ",
 ];
 
 /// The local SQLite database. One connection behind a mutex: Marquee's

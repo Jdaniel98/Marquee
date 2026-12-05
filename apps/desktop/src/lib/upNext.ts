@@ -38,6 +38,7 @@ export function contextFor(next: UpNext): { context: PlayContext; heading: strin
       background: next.background,
       season: v.season ?? null,
       episode: v.episode ?? null,
+      episodeTitle: v.title ?? null,
     },
     heading: [next.metaName, episodeLabel(v.season, v.episode), v.title].filter(Boolean).join(" · "),
   };

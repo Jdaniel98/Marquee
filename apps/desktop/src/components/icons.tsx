@@ -164,3 +164,30 @@ export const Captions = (p: P & { on?: boolean }) => {
     </svg>
   );
 };
+export const Heart = (p: P & { filled?: boolean }) => {
+  const { filled, ...rest } = p;
+  return (
+    <svg {...base(rest)}>
+      <path
+        d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"
+        fill={filled ? "currentColor" : "none"}
+      />
+    </svg>
+  );
+};
+export const Repeat = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" />
+  </svg>
+);
+export const Note = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M5 4h14v11l-5 5H5z M14 20v-5h5M8 9h8M8 13h5" />
+  </svg>
+);
+export const Calendar = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="5" width="17" height="15" rx="3" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);

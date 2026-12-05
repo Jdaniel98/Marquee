@@ -1,11 +1,14 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
+import { DiarySheet, type DiaryTarget } from "./components/DiarySheet";
 import { Hud } from "./components/Hud";
+import { RateToast } from "./components/RateToast";
 import { Nav, type Tab } from "./components/Nav";
 import { PlayerView } from "./components/PlayerView";
 import { SourcePicker } from "./components/SourcePicker";
 import { SkipButton } from "./components/SkipButton";
 import { UpNextCard } from "./components/UpNextCard";
-import type { AddonSubtitle, PlayContext, Progress } from "./lib/api";
+import type { AddonSubtitle, DiaryEntry, PlayContext, Progress } from "./lib/api";
 import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
 import { useSubtitles } from "./lib/subtitles";
@@ -15,7 +18,7 @@ import { Addons } from "./screens/Addons";
 import { Detail } from "./screens/Detail";
 import { Home } from "./screens/Home";
 import { Lab } from "./screens/Lab";
-import { Library } from "./screens/Library";
+import { Library, type LibraryView } from "./screens/Library";
 import { PlaylistScreen } from "./screens/PlaylistScreen";
 import { Search } from "./screens/Search";
 
@@ -39,12 +42,28 @@ export default function App() {
   const [info, setInfo] = useState<SpikeInfo | null>(null);
   const [showHud, setShowHud] = useState(false);
   const [tracksOpen, setTracksOpen] = useState(false);
+  const [libraryView, setLibraryView] = useState<LibraryView>("saved");
+  const [diaryTarget, setDiaryTarget] = useState<DiaryTarget | null>(null);
+  const [diaryVersion, setDiaryVersion] = useState(0);
+  const [justLogged, setJustLogged] = useState<DiaryEntry | null>(null);
   const [blurStress, setBlurStress] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const screen = stack[stack.length - 1];
   const tab: Tab | null = screen.name === "detail" ? null : screen.name === "playlist" ? "library" : screen.name;
+
+  // Finishing a film or episode logs it; offer a quick rating once the
+  // player is closed (or straight away if nothing is playing).
+  useEffect(() => {
+    const off = listen<DiaryEntry>("diary://logged", (e) => {
+      setJustLogged(e.payload);
+      setDiaryVersion((v) => v + 1);
+    });
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, []);
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -270,7 +289,15 @@ export default function App() {
           {screen.name === "home" && <Home key={refreshKey} onOpen={open} onResume={resume} onAddons={() => goTab("addons")} />}
           {screen.name === "search" && <Search onOpen={open} />}
           {screen.name === "library" && (
-            <Library key={refreshKey} onOpen={open} onOpenPlaylist={(id) => push({ name: "playlist", id })} />
+            <Library
+              key={refreshKey}
+              view={libraryView}
+              onView={setLibraryView}
+              diaryVersion={diaryVersion}
+              onEditDiary={(entry) => setDiaryTarget({ mode: "edit", entry })}
+              onOpen={open}
+              onOpenPlaylist={(id) => push({ name: "playlist", id })}
+            />
           )}
           {screen.name === "playlist" && (
             <PlaylistScreen
@@ -292,6 +319,13 @@ export default function App() {
               id={screen.id}
               preview={screen.preview}
               refreshKey={refreshKey}
+              diaryVersion={diaryVersion}
+              onLog={(input) => setDiaryTarget({ mode: "new", input })}
+              onEditDiary={(entry) => setDiaryTarget({ mode: "edit", entry })}
+              onShowDiary={() => {
+                setLibraryView("diary");
+                goTab("library");
+              }}
               onChooseSource={(context, heading) => setPicking({ kind: screen.kind, context, heading })}
             />
           )}
@@ -304,6 +338,34 @@ export default function App() {
           heading={picking.heading}
           onPlaying={startedPlaying}
           onClose={() => setPicking(null)}
+        />
+      )}
+      {justLogged && !diaryTarget && (
+        <RateToast
+          entry={justLogged}
+          onChange={(e) => {
+            setJustLogged(e);
+            setDiaryVersion((v) => v + 1);
+          }}
+          onMore={(entry) => {
+            setJustLogged(null);
+            setDiaryTarget({ mode: "edit", entry });
+          }}
+          onClose={() => setJustLogged(null)}
+        />
+      )}
+      {diaryTarget && (
+        <DiarySheet
+          target={diaryTarget}
+          onClose={() => setDiaryTarget(null)}
+          onSaved={() => {
+            setDiaryTarget(null);
+            setDiaryVersion((v) => v + 1);
+          }}
+          onDeleted={() => {
+            setDiaryTarget(null);
+            setDiaryVersion((v) => v + 1);
+          }}
         />
       )}
       {toast && <div className="toast">{toast}</div>}

@@ -591,3 +591,92 @@ async fn ratings_from_mdblist_are_cached() {
     let err = c.ratings("movie", "tt0000001").await.unwrap_err().to_string();
     assert!(err.contains("daily limit"), "{err}");
 }
+
+#[tokio::test]
+async fn diary_logs_finishes_once_and_supports_edits() {
+    use marquee_core::{DiaryEdit, DiaryInput, ProgressUpdate};
+    let c = core();
+    let up = |video: &str, pos: f64| ProgressUpdate {
+        video_id: video.into(),
+        meta_id: "tt0903747".into(),
+        kind: "series".into(),
+        name: "Breaking Bad".into(),
+        poster: None,
+        background: None,
+        season: Some(1),
+        episode: Some(1),
+        position: pos,
+        duration: 3000.0,
+        episode_title: Some("Pilot".into()),
+    };
+    // Halfway: nothing. Past the credits point: one entry. Again: nothing.
+    assert!(c.save_progress(&up("tt0903747:1:1", 1500.0)).unwrap().is_none());
+    let logged = c
+        .save_progress(&up("tt0903747:1:1", 2900.0))
+        .unwrap()
+        .expect("logged on finish");
+    assert_eq!(logged.episode_title.as_deref(), Some("Pilot"));
+    assert_eq!(logged.runtime, Some(50));
+    assert!(logged.auto && !logged.rewatch);
+    assert!(c.save_progress(&up("tt0903747:1:1", 2950.0)).unwrap().is_none());
+    // Watching from the start and finishing again the same day still doesn't duplicate.
+    c.save_progress(&up("tt0903747:1:1", 100.0)).unwrap();
+    assert!(c.save_progress(&up("tt0903747:1:1", 2990.0)).unwrap().is_none());
+
+    // A film logged by hand last year, rated and noted.
+    let last_year = 1_750_000_000_000; // June 2025
+    let film = c
+        .diary_add(DiaryInput {
+            meta_id: "tt0111161".into(),
+            kind: "movie".into(),
+            name: "The Shawshank Redemption".into(),
+            watched_at: Some(last_year),
+            rating: Some(9),
+            liked: true,
+            note: Some("  Still perfect.  ".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(film.video_id, "tt0111161");
+    assert_eq!(film.note.as_deref(), Some("Still perfect."));
+    assert!(
+        c.diary_add(DiaryInput {
+            rating: Some(12),
+            meta_id: "x".into(),
+            name: "X".into(),
+            ..Default::default()
+        })
+        .is_err()
+    );
+
+    let all = c.diary(None, None, 50).unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].name, "Breaking Bad", "newest first");
+    assert_eq!(c.diary(Some(2025), None, 50).unwrap().len(), 1);
+
+    let edited = c
+        .diary_update(
+            logged.id,
+            DiaryEdit {
+                rating: Some(8),
+                liked: true,
+                note: Some("Great start".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!((edited.rating, edited.liked), (Some(8), true));
+    assert_eq!(edited.watched_at, logged.watched_at, "date kept unless changed");
+
+    let stats = c.diary_stats(None).unwrap();
+    assert_eq!(
+        (stats.entries, stats.films, stats.episodes, stats.shows),
+        (2, 1, 1, 1)
+    );
+    assert_eq!(stats.average_rating, Some(4.3), "(4.5 + 4) / 2, rounded");
+    assert_eq!(stats.years.len(), 2);
+    assert_eq!(c.diary_for_title("tt0903747").unwrap().len(), 1);
+
+    c.diary_delete(film.id).unwrap();
+    assert_eq!(c.diary(None, None, 50).unwrap().len(), 1);
+}

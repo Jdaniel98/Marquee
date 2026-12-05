@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Bookmark, Plus } from "../components/icons";
 import { PosterCard } from "../components/Row";
-import { api, type Playlist, type SavedTitle } from "../lib/api";
+import { api, type DiaryEntry, type Playlist, type SavedTitle } from "../lib/api";
+import { Diary } from "./Diary";
 import type { MetaPreview } from "../lib/player";
 
 export function toPreview(t: SavedTitle): MetaPreview {
@@ -17,12 +18,18 @@ export function Mosaic({ posters }: { posters: string[] }) {
   );
 }
 
+export type LibraryView = "saved" | "diary";
+
 interface Props {
+  view: LibraryView;
+  onView: (view: LibraryView) => void;
+  diaryVersion: number;
+  onEditDiary: (entry: DiaryEntry) => void;
   onOpen: (kind: string, id: string, preview?: MetaPreview) => void;
   onOpenPlaylist: (id: number) => void;
 }
 
-export function Library({ onOpen, onOpenPlaylist }: Props) {
+export function Library({ view, onView, diaryVersion, onEditDiary, onOpen, onOpenPlaylist }: Props) {
   const [saved, setSaved] = useState<SavedTitle[] | null>(null);
   const [lists, setLists] = useState<Playlist[] | null>(null);
   const [creating, setCreating] = useState(false);
@@ -46,10 +53,35 @@ export function Library({ onOpen, onOpenPlaylist }: Props) {
     }
   };
 
+  const header = (
+    <div className="library-head">
+      <div>
+        <p className="eyebrow">Library</p>
+        <h1 className="page-title">{view === "diary" ? "Diary" : "Your library"}</h1>
+      </div>
+      <div className="segmented wide" role="tablist" aria-label="Library view">
+        <button role="tab" aria-selected={view === "saved"} className={view === "saved" ? "on" : ""} onClick={() => onView("saved")}>
+          Saved
+        </button>
+        <button role="tab" aria-selected={view === "diary"} className={view === "diary" ? "on" : ""} onClick={() => onView("diary")}>
+          Diary
+        </button>
+      </div>
+    </div>
+  );
+
+  if (view === "diary") {
+    return (
+      <main className="page">
+        {header}
+        <Diary version={diaryVersion} onEdit={onEditDiary} onOpen={(kind, id) => onOpen(kind, id)} />
+      </main>
+    );
+  }
+
   return (
     <main className="page">
-      <p className="eyebrow">Library</p>
-      <h1 className="page-title">Your library</h1>
+      {header}
       {error && <p className="sheet-error">{error}</p>}
 
       <section className="shelf">

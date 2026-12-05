@@ -9,6 +9,7 @@
 
 mod aggregate;
 mod db;
+mod diary;
 mod error;
 mod library;
 mod next;
@@ -28,6 +29,7 @@ use addon_client::{AddonClient, ClientConfig, Meta};
 
 pub use aggregate::{CatalogRow, StreamGroup, StreamItem};
 pub use db::Db;
+pub use diary::{DiaryEdit, DiaryEntry, DiaryInput, DiaryStats};
 pub use error::{Error, Result};
 pub use library::{Memberships, Playlist, SavedTitle, TitleRef};
 pub use next::{UpNext, UpNextStream, next_video};
