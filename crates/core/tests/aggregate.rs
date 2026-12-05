@@ -151,7 +151,7 @@ async fn streams_arrive_per_addon_fastest_first() {
         0,
         serde_json::json!({"streams": [
             {"url": "https://cdn.test/fast.mkv", "name": "Fast\n4K HDR"},
-            {"infoHash": "abc"}
+            {"infoHash": "0123456789abcdef0123456789abcdef01234567"}
         ]}),
     )
     .await;

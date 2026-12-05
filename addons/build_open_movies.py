@@ -29,6 +29,32 @@ def background(imdb):
     return f"https://images.metahub.space/background/medium/{imdb}/img"
 
 
+# The same films as torrents (Creative Commons), from WebTorrent's free
+# torrents list. They only play while regular BitTorrent peers share them.
+TORRENT_TRACKERS = [
+    "tracker:udp://tracker.opentrackr.org:1337/announce",
+    "tracker:udp://explodie.org:6969/announce",
+    "tracker:udp://tracker.empire-js.us:1337/announce",
+]
+TORRENTS = {
+    "tt1254207": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c",  # Big Buck Bunny
+    "tt1727587": "08ada5a7a6183aae1e09d831df6748d566095a10",  # Sintel
+    "tt2285752": "209c8226b299b308beaf2b9cd3fb49212dbd13ec",  # Tears of Steel
+}
+
+
+def torrent(info_hash, group=None):
+    s = {
+        "infoHash": info_hash,
+        "name": "Open Movies\nTorrent",
+        "description": "BitTorrent · Creative Commons · plays while peers share it",
+        "sources": TORRENT_TRACKERS,
+    }
+    if group:
+        s["behaviorHints"] = {"bingeGroup": group}
+    return s
+
+
 def stream(url, quality, details, group=None):
     s = {"url": url, "name": f"Open Movies\n{quality}", "description": details}
     if group:
@@ -150,7 +176,8 @@ def main():
         for imdb, (name, year, _) in MOVIES.items()
     ]})
     for imdb, (_, _, streams) in MOVIES.items():
-        write(f"stream/movie/{imdb}.json", {"streams": streams})
+        extra = [torrent(TORRENTS[imdb])] if imdb in TORRENTS else []
+        write(f"stream/movie/{imdb}.json", {"streams": streams + extra})
     write_subtitles("movie", "tt2285752", 13)
 
     write("catalog/movie/clips.json", {"metas": [
@@ -170,6 +197,8 @@ def main():
         streams = [stream(low, "720p", "MP4 · Google sample bucket", group="openmovies-720p")]
         if high:
             streams.insert(0, stream(high, "1080p", "blender.org", group="openmovies-1080p"))
+        if imdb in TORRENTS:
+            streams.append(torrent(TORRENTS[imdb], group="openmovies-torrent"))
         write(f"stream/series/{vid}.json", {"streams": streams})
         write_subtitles("series", vid, 15)
     meta = {

@@ -42,7 +42,8 @@ pub struct StreamGroup {
     /// answers arrive in any order.
     pub position: i64,
     pub items: Vec<StreamItem>,
-    /// Torrent results Marquee can't play, counted so the UI can say so.
+    /// Torrent results left out because torrent streaming is off, counted
+    /// so the UI can say so.
     pub hidden_torrents: usize,
     pub error: Option<String>,
 }
@@ -79,8 +80,9 @@ fn kind_label(kind: &str) -> String {
 
 fn to_item(stream: Stream) -> StreamItem {
     let kind = stream.kind();
-    // YouTube needs mpv's ytdl hook, which is off for now.
-    let playable = matches!(kind, StreamKind::Playable { .. });
+    // YouTube needs mpv's ytdl hook, which is off for now. Torrents are
+    // only listed when the engine is on, so they're playable when present.
+    let playable = matches!(kind, StreamKind::Playable { .. } | StreamKind::Torrent { .. });
     let name = stream.name.clone().unwrap_or_default();
     let mut lines = name.lines().map(str::trim).filter(|l| !l.is_empty());
     let label = lines.next().unwrap_or("Stream").to_owned();
@@ -105,18 +107,21 @@ fn to_item(stream: Stream) -> StreamItem {
     }
 }
 
-/// Keep playable sources, in the addon's own order, with duplicates and
-/// torrents removed. External links go last.
-fn build_group(addon: &InstalledAddon, streams: Vec<Stream>) -> StreamGroup {
+/// Keep playable sources, in the addon's own order, with duplicates
+/// removed, and torrents only when `torrents` is on. External links go last.
+fn build_group(addon: &InstalledAddon, streams: Vec<Stream>, torrents: bool) -> StreamGroup {
     let mut seen = HashSet::new();
     let mut hidden_torrents = 0;
     let mut items: Vec<StreamItem> = streams
         .into_iter()
         .map(to_item)
         .filter(|i| match &i.kind {
-            StreamKind::Torrent => {
-                hidden_torrents += 1;
-                false
+            StreamKind::Torrent { info_hash, file_idx } => {
+                if !torrents {
+                    hidden_torrents += 1;
+                    return false;
+                }
+                seen.insert(format!("{info_hash}/{}", file_idx.map_or(-1, i64::from)))
             }
             StreamKind::Unsupported => false,
             StreamKind::Playable { url } | StreamKind::External { url } => seen.insert(url.clone()),
@@ -265,6 +270,7 @@ impl Core {
     /// addon's answer is passed to `on_group` as soon as it arrives, so the
     /// fastest sources show first. Returns how many addons were asked.
     pub async fn streams(&self, kind: &str, id: &str, on_group: impl Fn(StreamGroup)) -> Result<usize> {
+        let torrents = self.torrent_prefs()?.enabled;
         let mut set = JoinSet::new();
         for addon in self.enabled_addons()? {
             if !addon.manifest.supports("stream", kind, id) {
@@ -281,17 +287,17 @@ impl Core {
         while let Some(joined) = set.join_next().await {
             let Ok((addon, res)) = joined else { continue };
             let group = match res {
-                Ok(Ok(r)) => build_group(&addon, r.streams),
+                Ok(Ok(r)) => build_group(&addon, r.streams, torrents),
                 // Static addons (plain JSON files) answer 404 for titles they
                 // don't carry. That means "no sources here", not a failure.
-                Ok(Err(AddonError::Status(404))) => build_group(&addon, vec![]),
+                Ok(Err(AddonError::Status(404))) => build_group(&addon, vec![], torrents),
                 Ok(Err(e)) => StreamGroup {
                     error: Some(e.to_string()),
-                    ..build_group(&addon, vec![])
+                    ..build_group(&addon, vec![], torrents)
                 },
                 Err(_) => StreamGroup {
                     error: Some("Timed out".into()),
-                    ..build_group(&addon, vec![])
+                    ..build_group(&addon, vec![], torrents)
                 },
             };
             on_group(group);
@@ -324,9 +330,10 @@ mod tests {
                     r#"{"url":"https://cdn.test/a.mkv","name":"A\n4K HDR","title":"Movie.2160p.HEVC 12 GB"}"#,
                 ),
                 stream(r#"{"url":"https://cdn.test/a.mkv","name":"Dup"}"#),
-                stream(r#"{"infoHash":"abc"}"#),
+                stream(r#"{"infoHash":"0123456789abcdef0123456789abcdef01234567"}"#),
                 stream(r#"{"url":"file:///x"}"#),
             ],
+            false,
         );
         assert_eq!(g.hidden_torrents, 1);
         assert_eq!(g.items.len(), 2);
@@ -335,6 +342,34 @@ mod tests {
         assert_eq!(g.items[0].details.as_deref(), Some("Movie.2160p.HEVC 12 GB"));
         assert_eq!(g.items[0].quality.resolution, Some(2160));
         assert!(!g.items[1].playable);
+    }
+
+    #[test]
+    fn torrents_listed_when_enabled_and_deduped() {
+        let addon = InstalledAddon {
+            url: "https://a.test".into(),
+            manifest: serde_json::from_str(r#"{"id":"a","version":"1","name":"A"}"#).unwrap(),
+            enabled: true,
+            position: 0,
+        };
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        let g = build_group(
+            &addon,
+            vec![
+                stream(&format!(r#"{{"infoHash":"{h}","fileIdx":1,"name":"T\n1080p"}}"#)),
+                stream(&format!(r#"{{"infoHash":"{h}","fileIdx":1}}"#)),
+                stream(&format!(r#"{{"infoHash":"{h}","fileIdx":2}}"#)),
+            ],
+            true,
+        );
+        assert_eq!(g.hidden_torrents, 0);
+        assert_eq!(
+            g.items.len(),
+            2,
+            "same file listed once; another file of the pack kept"
+        );
+        assert!(g.items.iter().all(|i| i.playable));
+        assert_eq!(g.items[0].quality.resolution, Some(1080));
     }
 
     #[test]

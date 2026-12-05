@@ -1,7 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { formatTime, mbps, player, tooSlow, type PlayerState } from "../lib/player";
+import type { TorrentStats } from "../lib/api";
 import type { Subtitles } from "../lib/subtitles";
+import { torrentLine } from "../lib/torrent";
 import { Back10, Captions, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
 import { TracksPanel } from "./TracksPanel";
 
@@ -11,6 +13,8 @@ interface Props {
   showHud: boolean;
   blurStress: boolean;
   subs: Subtitles;
+  /** Engine numbers when playing a torrent. */
+  torrent: TorrentStats | null;
   tracksOpen: boolean;
   onTracks: (open: boolean) => void;
   onToggleHud: () => void;
@@ -19,7 +23,7 @@ interface Props {
 
 const IDLE_MS = 2500;
 
-export function PlayerView({ title, state, showHud, blurStress, subs, tracksOpen, onTracks, onToggleHud, onExit }: Props) {
+export function PlayerView({ title, state, showHud, blurStress, subs, torrent, tracksOpen, onTracks, onToggleHud, onExit }: Props) {
   const [chrome, setChrome] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -75,7 +79,7 @@ export function PlayerView({ title, state, showHud, blurStress, subs, tracksOpen
           <div className="spinner" />
           <span>
             {state.loaded ? "Buffering" : "Opening"}
-            {state.netSpeed ? ` · ${mbps(state.netSpeed * 8)!.toFixed(1)} Mbps` : ""}
+            {torrent ? ` · ${torrentLine(torrent)}` : state.netSpeed ? ` · ${mbps(state.netSpeed * 8)!.toFixed(1)} Mbps` : ""}
           </span>
           {tooSlow(state) && (
             <small>

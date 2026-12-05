@@ -9,6 +9,16 @@
    "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
    "name": "Open Movies\n720p",
    "description": "MP4 · H.264 · old Google bucket (fallback)"
+  },
+  {
+   "infoHash": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c",
+   "name": "Open Movies\nTorrent",
+   "description": "BitTorrent · Creative Commons · plays while peers share it",
+   "sources": [
+    "tracker:udp://tracker.opentrackr.org:1337/announce",
+    "tracker:udp://explodie.org:6969/announce",
+    "tracker:udp://tracker.empire-js.us:1337/announce"
+   ]
   }
  ]
 }

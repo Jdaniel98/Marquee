@@ -232,8 +232,11 @@ pub struct Stream {
     pub yt_id: Option<String>,
     #[serde(default)]
     pub info_hash: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_u32")]
     pub file_idx: Option<u32>,
+    /// Where to find peers for a torrent: `tracker:<url>` or `dht:<hash>`.
+    #[serde(default, deserialize_with = "lenient_strings")]
+    pub sources: Vec<String>,
     #[serde(default)]
     pub external_url: Option<String>,
     /// Usually the addon name plus a quality tag, such as "Addon\n4K".
@@ -285,8 +288,13 @@ pub enum StreamKind {
     YouTube { id: String },
     /// A link to open in the browser (a site, not a media file).
     External { url: String },
-    /// A torrent. Marquee has no torrent engine, so these are hidden.
-    Torrent,
+    /// A torrent, by its info hash (40 hex characters, lowercase). Played
+    /// through the torrent engine when it's turned on.
+    #[serde(rename_all = "camelCase")]
+    Torrent {
+        info_hash: String,
+        file_idx: Option<u32>,
+    },
     /// Nothing usable, or a scheme Marquee won't open.
     Unsupported,
 }
@@ -299,17 +307,30 @@ impl Stream {
             let u = url::Url::parse(s).ok()?;
             matches!(u.scheme(), "http" | "https").then(|| u.to_string())
         }
+        fn hex_hash(h: &str) -> Option<String> {
+            let h = h.trim();
+            (h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())).then(|| h.to_ascii_lowercase())
+        }
         if let Some(u) = self.url.as_deref() {
-            if u.starts_with("magnet:") {
-                return StreamKind::Torrent;
+            if let Some(q) = u.strip_prefix("magnet:?") {
+                let hash = url::form_urlencoded::parse(q.as_bytes())
+                    .find(|(k, _)| k == "xt")
+                    .and_then(|(_, v)| v.strip_prefix("urn:btih:").and_then(hex_hash));
+                return hash.map_or(StreamKind::Unsupported, |info_hash| StreamKind::Torrent {
+                    info_hash,
+                    file_idx: self.file_idx,
+                });
             }
             return http(u).map_or(StreamKind::Unsupported, |url| StreamKind::Playable { url });
         }
         if let Some(id) = self.yt_id.as_deref().filter(|id| is_yt_id(id)) {
             return StreamKind::YouTube { id: id.to_owned() };
         }
-        if self.info_hash.is_some() {
-            return StreamKind::Torrent;
+        if let Some(h) = self.info_hash.as_deref() {
+            return hex_hash(h).map_or(StreamKind::Unsupported, |info_hash| StreamKind::Torrent {
+                info_hash,
+                file_idx: self.file_idx,
+            });
         }
         if let Some(u) = self.external_url.as_deref() {
             return http(u).map_or(StreamKind::Unsupported, |url| StreamKind::External { url });
@@ -322,6 +343,20 @@ impl Stream {
             self.kind(),
             StreamKind::Playable { .. } | StreamKind::YouTube { .. }
         )
+    }
+
+    /// Trackers for a torrent: the `tracker:` entries of `sources`, plus any
+    /// `tr` parameters of a magnet link, as `tracker:<url>` entries.
+    pub fn torrent_sources(&self) -> Vec<String> {
+        let mut out = self.sources.clone();
+        if let Some(q) = self.url.as_deref().and_then(|u| u.strip_prefix("magnet:?")) {
+            out.extend(
+                url::form_urlencoded::parse(q.as_bytes())
+                    .filter(|(k, _)| k == "tr")
+                    .map(|(_, v)| format!("tracker:{v}")),
+            );
+        }
+        out
     }
 
     /// The text to show under the source name. Prefers `description`,
@@ -376,10 +411,32 @@ mod tests {
                 id: "dQw4w9WgXcQ".into()
             }
         );
-        assert_eq!(s(r#"{"infoHash":"abc","fileIdx":1}"#).kind(), StreamKind::Torrent);
+        let hash = "08ada5a7a6183aae1e09d831df6748d566095a10";
         assert_eq!(
-            s(r#"{"url":"magnet:?xt=urn:btih:abc"}"#).kind(),
-            StreamKind::Torrent
+            s(&format!(
+                r#"{{"infoHash":"{}","fileIdx":"1"}}"#,
+                hash.to_uppercase()
+            ))
+            .kind(),
+            StreamKind::Torrent {
+                info_hash: hash.into(),
+                file_idx: Some(1)
+            }
+        );
+        assert_eq!(s(r#"{"infoHash":"abc"}"#).kind(), StreamKind::Unsupported);
+        let magnet = s(&format!(
+            r#"{{"url":"magnet:?xt=urn:btih:{hash}&tr=udp%3A%2F%2Ft.test%3A1%2Fa","sources":["dht:{hash}"]}}"#
+        ));
+        assert_eq!(
+            magnet.kind(),
+            StreamKind::Torrent {
+                info_hash: hash.into(),
+                file_idx: None
+            }
+        );
+        assert_eq!(
+            magnet.torrent_sources(),
+            vec![format!("dht:{hash}"), "tracker:udp://t.test:1/a".to_owned()]
         );
         assert_eq!(
             s(r#"{"externalUrl":"https://example.com/watch"}"#).kind(),

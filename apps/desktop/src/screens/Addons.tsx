@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Puzzle } from "../components/icons";
-import { api, type InstalledAddon, type Rating, type SkipPrefs, type SubtitlePrefs } from "../lib/api";
+import { api, type InstalledAddon, type Rating, type SkipPrefs, type SubtitlePrefs, type TorrentPrefs } from "../lib/api";
 import { COMMON_LANGUAGES, languageName } from "../lib/languages";
 
 function resourceNames(a: InstalledAddon): string[] {
@@ -287,6 +287,97 @@ function RatingsSettings() {
   );
 }
 
+const CACHE_CHOICES = [5, 10, 25, 50, 100];
+
+const gb = (bytes: number) =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+
+/** The torrent engine: off until turned on, with plain words about what it does. */
+function TorrentSettings() {
+  const [prefs, setPrefs] = useState<TorrentPrefs | null>(null);
+  const [used, setUsed] = useState<number | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const refreshSize = () => api.torrentCacheSize().then(setUsed).catch(() => {});
+  useEffect(() => {
+    api.torrentPrefs().then(setPrefs).catch(() => {});
+    refreshSize();
+  }, []);
+
+  const update = (patch: Partial<TorrentPrefs>) => {
+    if (!prefs) return;
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    api.setTorrentPrefs(next).catch(() => setPrefs(prefs));
+  };
+
+  return (
+    <section className="settings-section">
+      <h2>Torrent streaming</h2>
+      <p className="page-lede left">
+        Play torrent sources from your addons. Marquee downloads only the file you pick, in the order you watch it, and
+        starts playing once the first pieces arrive. While a torrent plays, other people sharing it can see your IP
+        address, as with any torrent app. Only play things you have the right to watch.
+      </p>
+      <label className="setting-row">
+        <span>
+          <b>Play torrent sources</b>
+          <span className="muted"> · shows them in the sources list</span>
+        </span>
+        <span className="switch">
+          <input type="checkbox" checked={prefs?.enabled ?? false} disabled={!prefs} onChange={() => update({ enabled: !prefs?.enabled })} />
+          <span />
+        </span>
+      </label>
+      <label className="setting-row">
+        <span>
+          <b>Upload while watching</b>
+          <span className="muted"> · shares pieces with others while the video is open, then stops</span>
+        </span>
+        <span className="switch">
+          <input type="checkbox" checked={prefs?.upload ?? true} disabled={!prefs} onChange={() => update({ upload: !prefs?.upload })} />
+          <span />
+        </span>
+      </label>
+      <label className="setting-row">
+        <span>
+          <b>Cache size</b>
+          <span className="muted"> · downloads are kept for rewatching; the oldest go first</span>
+        </span>
+        <select value={prefs?.cacheGb ?? 10} disabled={!prefs} onChange={(e) => update({ cacheGb: Number(e.target.value) })}>
+          {CACHE_CHOICES.map((n) => (
+            <option key={n} value={n}>
+              {n} GB
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="setting-row">
+        <span>
+          <b>Cached</b>
+          <span className="muted"> · {used == null ? "…" : gb(used)}</span>
+        </span>
+        <button
+          className="btn"
+          disabled={!used}
+          onClick={() =>
+            api
+              .torrentClearCache()
+              .then((freed) => {
+                setMessage(`Freed ${gb(freed)}.`);
+                refreshSize();
+              })
+              .catch((e) => setMessage(String(e)))
+          }
+        >
+          Clear cache
+        </button>
+      </div>
+      {message && <p className="ok-note">{message}</p>}
+    </section>
+  );
+}
+
 /** TMDB key for full-resolution episode stills, runtimes and air dates. */
 function ArtworkSettings() {
   return (
@@ -426,6 +517,7 @@ export function Addons({ onChanged }: { onChanged: () => void }) {
 
       <PlaybackSettings />
       <SubtitleSettings />
+      <TorrentSettings />
       <RatingsSettings />
       <ArtworkSettings />
     </main>

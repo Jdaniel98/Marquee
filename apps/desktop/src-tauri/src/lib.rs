@@ -2,6 +2,7 @@
 //! between the player and the app core.
 
 mod commands;
+mod torrents;
 mod video;
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,6 +21,7 @@ pub struct AppState {
     core: OnceLock<Core>,
     now_playing: Mutex<Option<NowPlaying>>,
     mode: video::Mode,
+    torrents: torrents::Torrents,
 }
 
 /// What's in the player, so progress can be saved against the right title.
@@ -138,6 +140,7 @@ pub fn run() {
             core: OnceLock::new(),
             now_playing: Mutex::new(None),
             mode,
+            torrents: torrents::Torrents::default(),
         })
         .setup(move |app| {
             let db_path = app.path().app_data_dir()?.join("marquee.db");
@@ -150,6 +153,9 @@ pub fn run() {
                 }
             });
             let _ = app.state::<AppState>().core.set(core);
+            app.state::<AppState>()
+                .torrents
+                .set_dir(app.path().app_cache_dir()?.join("torrents"));
             video::setup(app.handle().clone(), mode)?;
             Ok(())
         })
@@ -202,6 +208,11 @@ pub fn run() {
             commands::diary_add,
             commands::diary_update,
             commands::diary_delete,
+            commands::torrent_stats,
+            commands::torrent_prefs,
+            commands::set_torrent_prefs,
+            commands::torrent_cache_size,
+            commands::torrent_clear_cache,
             commands::ratings,
             commands::mdblist_status,
             commands::mdblist_set_key,

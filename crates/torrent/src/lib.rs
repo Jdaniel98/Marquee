@@ -349,6 +349,12 @@ impl Engine {
         self.enforce_cache_limit();
     }
 
+    /// Close everything and stop the session (peers, DHT, listeners).
+    pub async fn shutdown(&self) {
+        self.close_all().await;
+        self.session.stop().await;
+    }
+
     pub async fn close_all(&self) {
         let open: Vec<String> = self
             .open
@@ -364,19 +370,12 @@ impl Engine {
 
     /// Bytes used by cached torrents.
     pub fn cache_size(&self) -> u64 {
-        cache_entries(&self.opts.cache_dir).iter().map(|e| e.size).sum()
+        cache_size(&self.opts.cache_dir)
     }
 
     /// Remove every cached torrent that isn't open right now.
     pub fn clear_cache(&self) -> u64 {
-        let open = self.open_hashes();
-        let mut freed = 0;
-        for e in cache_entries(&self.opts.cache_dir) {
-            if !open.contains(&e.name) && std::fs::remove_dir_all(&e.path).is_ok() {
-                freed += e.size;
-            }
-        }
-        freed
+        clear_cache(&self.opts.cache_dir, &self.open_hashes())
     }
 
     fn open_hashes(&self) -> HashSet<String> {
@@ -436,6 +435,23 @@ fn session_options(opts: &EngineOptions, ipv4_only: bool) -> SessionOptions {
         disable_upload: !opts.upload,
         ..Default::default()
     }
+}
+
+/// Bytes used by cached torrents in `dir`, without a running engine.
+pub fn cache_size(dir: &Path) -> u64 {
+    cache_entries(dir).iter().map(|e| e.size).sum()
+}
+
+/// Remove cached torrents in `dir`, except those in `keep` (info hashes).
+/// Returns the bytes freed.
+pub fn clear_cache(dir: &Path, keep: &HashSet<String>) -> u64 {
+    let mut freed = 0;
+    for e in cache_entries(dir) {
+        if !keep.contains(&e.name) && std::fs::remove_dir_all(&e.path).is_ok() {
+            freed += e.size;
+        }
+    }
+    freed
 }
 
 struct CacheEntry {

@@ -2996,6 +2996,7 @@ version = "0.0.1"
 dependencies = [
  "addon-client",
  "marquee-core",
+ "marquee-torrent",
  "mpv-host",
  "objc2",
  "serde",

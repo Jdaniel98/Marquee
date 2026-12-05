@@ -93,7 +93,13 @@ async fn fetches_meta_and_streams_and_classifies() {
         .streams;
     let kinds: Vec<_> = streams.iter().map(|s| s.kind()).collect();
     assert!(matches!(kinds[0], StreamKind::Playable { .. }));
-    assert_eq!(kinds[1], StreamKind::Torrent);
+    assert_eq!(
+        kinds[1],
+        StreamKind::Torrent {
+            info_hash: "0123456789abcdef0123456789abcdef01234567".into(),
+            file_idx: Some(2)
+        }
+    );
     assert!(matches!(kinds[2], StreamKind::External { .. }));
     assert_eq!(kinds[3], StreamKind::Unsupported);
     assert_eq!(streams.iter().filter(|s| s.is_playable()).count(), 1);
