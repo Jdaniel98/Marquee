@@ -1,3 +1,5 @@
+<img src="docs/brand/app-icon-1024.png" width="128" alt="Marquee app icon">
+
 # Marquee
 
 A fast, beautiful desktop client for Stremio-compatible streaming addons. Marquee aims for the feel of Apple TV on the Mac: big artwork, instant navigation, and a player that gets out of the way.
