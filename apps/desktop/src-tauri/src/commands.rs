@@ -208,7 +208,13 @@ pub async fn up_next(
 ) -> CmdResult<Option<UpNext>> {
     state
         .core()?
-        .up_next(&kind, &meta_id, &video_id, binge_group.as_deref(), addon_url.as_deref())
+        .up_next(
+            &kind,
+            &meta_id,
+            &video_id,
+            binge_group.as_deref(),
+            addon_url.as_deref(),
+        )
         .await
         .map_err(err)
 }
