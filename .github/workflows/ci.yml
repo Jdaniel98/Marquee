@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux · lint, test, web build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build web assets (Tauri embeds dist/)
+        run: pnpm web:build
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --exclude marquee-desktop
+      - name: Live Cinemeta check
+        run: cargo test -p addon-client --test client -- --ignored
+        continue-on-error: true
+
+  macos:
+    name: macOS · build app
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install mpv
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm web:build
+      - run: cargo clippy -p mpv-host -p marquee-desktop --all-targets -- -D warnings
+      - run: cargo test -p mpv-host
+      - name: Build Marquee.app (debug, unsigned)
+        run: pnpm --filter marquee-desktop tauri build --debug --bundles app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Marquee-macos-debug
+          path: target/debug/bundle/macos/Marquee.app
+          retention-days: 7
