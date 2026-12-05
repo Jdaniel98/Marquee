@@ -39,11 +39,38 @@ impl Mode {
     }
 }
 
+/// Rendering knobs for the spike, read from the environment:
+/// - `MARQUEE_MPV_PROFILE=fast|high-quality`: mpv's built-in quality profiles
+/// - `MARQUEE_RETINA=0`: render at 1x on Retina screens
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tuning {
+    pub profile: Option<&'static str>,
+    pub hidpi: bool,
+}
+
+impl Tuning {
+    pub fn from_env() -> Self {
+        let profile = match std::env::var("MARQUEE_MPV_PROFILE").as_deref() {
+            Ok("fast") => Some("fast"),
+            Ok("high-quality") => Some("high-quality"),
+            _ => None,
+        };
+        let hidpi = !matches!(std::env::var("MARQUEE_RETINA").as_deref(), Ok("0" | "off" | "no"));
+        Self { profile, hidpi }
+    }
+}
+
 fn create_player(app: &AppHandle, mode: RenderMode) -> Result<Arc<Player>, mpv_host::Error> {
     let emitter = app.clone();
+    let tuning = Tuning::from_env();
+    let extra = tuning
+        .profile
+        .map(|p| vec![("profile".to_owned(), p.to_owned())])
+        .unwrap_or_default();
     let player = Player::new(
         PlayerOptions {
             mode,
+            extra,
             ..Default::default()
         },
         move |state| {
@@ -53,7 +80,7 @@ fn create_player(app: &AppHandle, mode: RenderMode) -> Result<Arc<Player>, mpv_h
     )?;
     let player = Arc::new(player);
     let _ = app.state::<AppState>().player.set(player.clone());
-    tracing::info!(?mode, "player ready");
+    tracing::info!(?mode, ?tuning, "player ready");
     Ok(player)
 }
 
@@ -87,7 +114,8 @@ mod platform {
             };
             let result = (|| -> Result<(), mpv_host::Error> {
                 // SAFETY: Tauri hands us its live WKWebView on the main thread.
-                let mut surface = unsafe { VideoSurface::create_below(webview.inner(), mtm)? };
+                let hidpi = Tuning::from_env().hidpi;
+                let mut surface = unsafe { VideoSurface::create_below(webview.inner(), hidpi, mtm)? };
                 let render_mode = match mode {
                     Mode::Wid => RenderMode::Wid(surface.wid()),
                     _ => RenderMode::Embedded,

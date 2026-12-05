@@ -166,12 +166,14 @@ impl Player {
             init.set_option("cache-secs", opts.cache_secs as i64)?;
             match mode {
                 RenderMode::Embedded => init.set_option("vo", "libmpv")?,
+                // gpu-next needs Vulkan (MoltenVK) on macOS, which not every
+                // mpv build has; fall back to the OpenGL renderer.
                 RenderMode::Wid(wid) => {
-                    init.set_option("vo", "gpu-next")?;
+                    init.set_option("vo", "gpu-next,gpu")?;
                     init.set_option("wid", wid)?;
                 }
                 RenderMode::Window => {
-                    init.set_option("vo", "gpu-next")?;
+                    init.set_option("vo", "gpu-next,gpu")?;
                     init.set_option("force-window", "yes")?;
                 }
                 RenderMode::Headless => {

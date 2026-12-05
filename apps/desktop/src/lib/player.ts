@@ -32,6 +32,8 @@ export interface SpikeInfo {
   platform: string;
   mpvVersion: string | null;
   ready: boolean;
+  profile: string | null;
+  retina: boolean;
 }
 
 /** Mirrors `addon_client::MetaPreview`. */

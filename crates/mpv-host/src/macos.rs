@@ -52,12 +52,14 @@ pub struct VideoSurface {
 }
 
 impl VideoSurface {
-    /// Insert a full-size view directly beneath `webview`.
+    /// Insert a full-size view directly beneath `webview`. With `hidpi`
+    /// off, frames render at 1x and the system scales them up: a quarter of
+    /// the pixels on a Retina screen, for slower GPUs.
     ///
     /// # Safety
     /// `webview` must point to a live `WKWebView` (an `NSView` subclass)
     /// that is in a window, such as `PlatformWebview::inner()` from Tauri.
-    pub unsafe fn create_below(webview: *mut c_void, mtm: MainThreadMarker) -> Result<Self> {
+    pub unsafe fn create_below(webview: *mut c_void, hidpi: bool, mtm: MainThreadMarker) -> Result<Self> {
         let webview: &NSView =
             unsafe { webview.cast::<NSView>().as_ref() }.ok_or(Error::Surface("null webview".into()))?;
         let parent =
@@ -68,7 +70,7 @@ impl VideoSurface {
             NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
         );
         // Render at the display's native resolution on Retina screens.
-        view.setWantsBestResolutionOpenGLSurface(true);
+        view.setWantsBestResolutionOpenGLSurface(hidpi);
         parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(webview));
         Ok(Self { view, gl: None })
     }

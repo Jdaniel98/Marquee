@@ -23,6 +23,10 @@ If the embedded path fails, the fallbacks are, in order: `wid` mode (mpv draws i
 pnpm dev                   # embedded mode (default on macOS)
 MARQUEE_MPV_MODE=wid pnpm dev
 MARQUEE_MPV_MODE=window pnpm dev
+
+# Rendering knobs, combinable with any mode:
+MARQUEE_MPV_PROFILE=fast pnpm dev   # cheaper scaling, no dithering or peak detection
+MARQUEE_RETINA=0 pnpm dev           # render at 1x on Retina screens
 ```
 
 In the player: **H** toggles the stats overlay, **B** toggles blur stress, **Space** plays and pauses, **← →** seek 10 s, **.** steps a frame, **Esc** goes back.
@@ -60,9 +64,14 @@ Fill in one row per run. Record the machine, macOS version and display.
 
 | Date | Mac / macOS / display | Mode | File | Render fps | Dropped (10 min) | CPU | HDR visible | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-05 | Intel MacBook Air / ? / built-in Retina | embedded, default | Jellyfin 4K HEVC HDR10 40M (60 fps) | 20 | 335 in 7 s | | Detected (pq / bt.2020), tone-mapped | hw videotoolbox, 0 decoder drops, UI 60 fps. Fails: renderer-bound |
 | | | embedded | 4K HDR10 HEVC 23.976 | | | | | |
 | | | embedded | 4K SDR H.264 60 | | | | | |
 | | | wid | 4K HDR10 HEVC 23.976 | | | | | |
 | | | window | 4K HDR10 HEVC 23.976 | | | | | |
+
+### First run: what it tells us
+
+The architecture holds: video under a transparent webview, controls and stats on top, UI at 60 fps, HDR detected, hardware decoding with no decoder drops. The failure is the render step: 20 of 60 frames per second reach the screen. Next runs isolate the cause: `MARQUEE_MPV_PROFILE=fast`, `MARQUEE_RETINA=0`, both together, and `window` mode as the ceiling for this GPU.
 
 **Decision:** _pending_ (embedded / wid / glued window / IPC)
