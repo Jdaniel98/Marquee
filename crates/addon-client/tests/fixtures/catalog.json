@@ -1,0 +1,14 @@
+{
+  "metas": [
+    {
+      "id": "tt2285752",
+      "type": "movie",
+      "name": "Tears of Steel",
+      "poster": "https://images.example.com/tos.jpg",
+      "releaseInfo": "2012",
+      "imdbRating": "6.3",
+      "genres": ["Sci-Fi", "Short"]
+    },
+    { "id": "tt1727587", "type": "movie", "name": "Sintel", "posterShape": "poster" }
+  ]
+}

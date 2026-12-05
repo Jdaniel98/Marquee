@@ -1,0 +1,10 @@
+{
+  "id": "org.marquee.fixture.streams",
+  "version": "0.3.1",
+  "name": "Fixture Streams",
+  "types": ["movie", "series"],
+  "idPrefixes": ["tt"],
+  "resources": ["stream"],
+  "catalogs": [],
+  "behaviorHints": { "configurable": true }
+}

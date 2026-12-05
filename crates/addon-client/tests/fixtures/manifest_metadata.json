@@ -1,0 +1,38 @@
+{
+  "id": "org.marquee.fixture.metadata",
+  "version": "1.0.0",
+  "name": "Fixture Metadata",
+  "description": "A metadata-only addon used in tests",
+  "types": ["movie", "series"],
+  "idPrefixes": ["tt"],
+  "resources": [
+    "catalog",
+    { "name": "meta", "types": ["movie", "series"], "idPrefixes": ["tt"] }
+  ],
+  "catalogs": [
+    {
+      "type": "movie",
+      "id": "top",
+      "name": "Popular",
+      "extra": [
+        { "name": "genre", "options": ["Action", "Animation", "Sci-Fi"] },
+        { "name": "search" },
+        { "name": "skip" }
+      ]
+    },
+    {
+      "type": "series",
+      "id": "top",
+      "name": "Popular",
+      "extra": [{ "name": "search" }, { "name": "skip" }]
+    },
+    {
+      "type": "movie",
+      "id": "search_only",
+      "name": "Search",
+      "extra": [{ "name": "search", "isRequired": true }]
+    }
+  ],
+  "behaviorHints": { "configurable": false },
+  "unknownFutureField": true
+}

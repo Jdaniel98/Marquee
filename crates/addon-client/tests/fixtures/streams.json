@@ -1,0 +1,13 @@
+{
+  "streams": [
+    {
+      "name": "Fixture\n1080p",
+      "title": "WEB-DL 1080p · 1.2 GB",
+      "url": "https://cdn.example.com/bb/s01e02.mkv",
+      "behaviorHints": { "bingeGroup": "fixture-1080p", "filename": "s01e02.mkv" }
+    },
+    { "name": "Fixture\nTorrent", "infoHash": "0123456789abcdef0123456789abcdef01234567", "fileIdx": 2 },
+    { "name": "Fixture\nWeb", "externalUrl": "https://example.com/watch/bb-1-2" },
+    { "name": "Fixture\nBad", "url": "file:///etc/passwd" }
+  ]
+}

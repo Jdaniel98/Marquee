@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "id": "tt0903747",
+    "type": "series",
+    "name": "Breaking Bad",
+    "releaseInfo": "2008–2013",
+    "genres": ["Crime", "Drama"],
+    "cast": ["Bryan Cranston", "Aaron Paul"],
+    "videos": [
+      { "id": "tt0903747:1:1", "name": "Pilot", "season": 1, "number": 1, "released": "2008-01-20T00:00:00.000Z" },
+      { "id": "tt0903747:1:2", "name": "Cat's in the Bag...", "season": 1, "episode": 2 }
+    ]
+  }
+}
