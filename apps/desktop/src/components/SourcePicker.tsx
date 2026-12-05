@@ -7,7 +7,7 @@ interface Props {
   kind: string;
   context: PlayContext;
   heading: string;
-  onPlaying: (title: string, resumedAt: number | null) => void;
+  onPlaying: (title: string, resumedAt: number | null, source: { bingeGroup: string | null; addonUrl: string }) => void;
   onClose: () => void;
 }
 
@@ -58,7 +58,7 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
   const total = groups.reduce((n, g) => n + g.items.length, 0);
   const torrents = groups.reduce((n, g) => n + g.hiddenTorrents, 0);
 
-  const choose = async (item: StreamItem, key: string) => {
+  const choose = async (item: StreamItem, key: string, addonUrl: string) => {
     if (item.kind.kind === "external") {
       await openUrl(item.kind.url);
       return;
@@ -68,7 +68,7 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
     try {
       const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
       const { resumedAt } = await api.play(item.kind.url, context, headers);
-      onPlaying(heading, resumedAt);
+      onPlaying(heading, resumedAt, { bingeGroup: item.bingeGroup, addonUrl });
     } catch (e) {
       setError(String(e));
       setStarting(null);
@@ -105,7 +105,7 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
                       className="source"
                       data-focusable
                       disabled={!usable || starting !== null}
-                      onClick={() => choose(item, key)}
+                      onClick={() => choose(item, key, g.addonUrl)}
                     >
                       <span className="source-main">
                         <b>{item.label}</b>

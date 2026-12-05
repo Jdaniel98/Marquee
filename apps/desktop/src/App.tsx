@@ -3,8 +3,10 @@ import { Hud } from "./components/Hud";
 import { Nav, type Tab } from "./components/Nav";
 import { PlayerView } from "./components/PlayerView";
 import { SourcePicker } from "./components/SourcePicker";
+import { UpNextCard } from "./components/UpNextCard";
 import type { PlayContext, Progress } from "./lib/api";
 import { handleArrowNav } from "./lib/focus";
+import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
 import { Detail } from "./screens/Detail";
@@ -27,6 +29,7 @@ export default function App() {
   const [stack, setStack] = useState<Screen[]>([{ name: "home" }]);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [info, setInfo] = useState<SpikeInfo | null>(null);
   const [showHud, setShowHud] = useState(false);
   const [blurStress, setBlurStress] = useState(false);
@@ -83,7 +86,10 @@ export default function App() {
     });
   };
 
-  const startedPlaying = (title: string, resumedAt: number | null) => {
+  const startedPlaying = (title: string, resumedAt: number | null, source: { bingeGroup: string | null; addonUrl: string }) => {
+    if (picking) {
+      setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
+    }
     setPicking(null);
     setPlaying(title);
     if (resumedAt) say(`Resuming from ${formatTime(resumedAt)}`);
@@ -93,6 +99,7 @@ export default function App() {
     async (source: string, title: string) => {
       try {
         await player.load(source);
+        setNowPlaying(null);
         setShowHud(true);
         setPlaying(title);
       } catch (e) {
@@ -105,8 +112,31 @@ export default function App() {
   const exitPlayer = useCallback(() => {
     player.stop().catch(() => {});
     setPlaying(null);
+    setNowPlaying(null);
     setRefreshKey((k) => k + 1);
   }, []);
+
+  const upNext = useUpNext({
+    nowPlaying,
+    state,
+    onAdvance: useCallback(
+      (np: NowPlaying) => {
+        setNowPlaying(np);
+        setPlaying(np.heading);
+        setRefreshKey((k) => k + 1);
+      },
+      [],
+    ),
+    onChooseSource: useCallback(
+      (kind: string, context: PlayContext, heading: string) => {
+        exitPlayer();
+        setPicking({ kind, context, heading });
+      },
+      [exitPlayer],
+    ),
+    onStop: exitPlayer,
+    onError: say,
+  });
 
   // See-through page while video plays under the webview.
   const transparent = playing !== null && info?.mode !== "window";
@@ -166,6 +196,16 @@ export default function App() {
           onExit={exitPlayer}
         />
         {showHud && <Hud state={state} info={info} blurStress={blurStress} />}
+        {upNext.next && (
+          <UpNextCard
+            next={upNext.next}
+            countdown={upNext.countdown}
+            askStillWatching={upNext.askStillWatching}
+            onPlay={upNext.play}
+            onChooseSource={upNext.chooseSource}
+            onDismiss={upNext.dismiss}
+          />
+        )}
         {info?.mode === "window" && <p className="window-note">Video is playing in a separate mpv window ({info.platform}).</p>}
         {toast && <div className="toast info">{toast}</div>}
       </>

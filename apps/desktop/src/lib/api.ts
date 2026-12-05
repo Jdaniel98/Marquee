@@ -111,6 +111,16 @@ export interface InstalledAddon {
   };
 }
 
+/** Mirrors `marquee_core::UpNext`. */
+export interface UpNext {
+  metaId: string;
+  metaName: string;
+  poster?: string | null;
+  background?: string | null;
+  video: Video;
+  stream: { addonUrl: string; addonName: string; item: StreamItem } | null;
+}
+
 /** What the player needs to save progress against a title. */
 export interface PlayContext {
   videoId: string;
@@ -130,6 +140,8 @@ export const api = {
   search: (query: string) => invoke<{ row: CatalogRow; items: MetaPreview[] }[]>("search", { query }),
   meta: (kind: string, id: string) => invoke<{ meta: Meta; progress: Progress[] }>("meta", { kind, id }),
   continueWatching: () => invoke<Progress[]>("continue_watching"),
+  upNext: (kind: string, metaId: string, videoId: string, bingeGroup: string | null, addonUrl: string | null) =>
+    invoke<UpNext | null>("up_next", { kind, metaId, videoId, bingeGroup, addonUrl }),
 
   /** Calls `onGroup` once per addon as answers arrive; resolves when all have answered. */
   streams: (kind: string, id: string, onGroup: (g: StreamGroup) => void) => {

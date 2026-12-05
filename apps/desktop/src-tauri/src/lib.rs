@@ -151,6 +151,7 @@ pub fn run() {
             commands::search,
             commands::meta,
             commands::streams,
+            commands::up_next,
             commands::continue_watching,
             commands::addons_list,
             commands::addon_install,

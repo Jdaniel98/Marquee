@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
-use marquee_core::{CatalogRow, InstalledAddon, Progress, StreamGroup};
+use marquee_core::{CatalogRow, InstalledAddon, Progress, StreamGroup, UpNext};
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -191,6 +191,24 @@ pub async fn streams(
         .streams(&kind, &id, |g| {
             let _ = on_group.send(g);
         })
+        .await
+        .map_err(err)
+}
+
+/// The episode after `video_id`, with a source matching `binge_group` if
+/// one exists. Called about a minute before the end of an episode.
+#[tauri::command]
+pub async fn up_next(
+    state: State<'_, AppState>,
+    kind: String,
+    meta_id: String,
+    video_id: String,
+    binge_group: Option<String>,
+    addon_url: Option<String>,
+) -> CmdResult<Option<UpNext>> {
+    state
+        .core()?
+        .up_next(&kind, &meta_id, &video_id, binge_group.as_deref(), addon_url.as_deref())
         .await
         .map_err(err)
 }

@@ -10,17 +10,21 @@
 mod aggregate;
 mod db;
 mod error;
+mod next;
 mod quality;
 mod store;
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
-use addon_client::{AddonClient, ClientConfig};
+use addon_client::{AddonClient, ClientConfig, Meta};
 
 pub use aggregate::{CatalogRow, StreamGroup, StreamItem};
 pub use db::Db;
 pub use error::{Error, Result};
+pub use next::{UpNext, UpNextStream, next_video};
 pub use quality::Quality;
 pub use store::{InstalledAddon, Progress, ProgressUpdate};
 
@@ -33,6 +37,9 @@ pub struct Core {
 struct Inner {
     db: Db,
     client: AddonClient,
+    /// Recently fetched details, keyed by `kind/id`, so reopening a title
+    /// or looking up the next episode doesn't refetch.
+    meta_cache: Mutex<HashMap<String, (Instant, Meta)>>,
 }
 
 impl Core {
@@ -50,7 +57,11 @@ impl Core {
         let client = AddonClient::new(client)?;
         store::seed_defaults(&db)?;
         Ok(Self {
-            inner: Arc::new(Inner { db, client }),
+            inner: Arc::new(Inner {
+                db,
+                client,
+                meta_cache: Mutex::new(HashMap::new()),
+            }),
         })
     }
 

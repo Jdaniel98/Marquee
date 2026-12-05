@@ -178,3 +178,86 @@ async fn streams_arrive_per_addon_fastest_first() {
         "the stuck addon times out instead of blocking"
     );
 }
+
+#[tokio::test]
+async fn up_next_keeps_the_same_source() {
+    let c = core();
+    let meta = MockServer::start().await;
+    json(
+        &meta,
+        "/manifest.json",
+        serde_json::json!({
+            "id": "m", "version": "1", "name": "Meta",
+            "types": ["series"], "idPrefixes": ["tt"], "resources": ["meta"]
+        }),
+    )
+    .await;
+    json(
+        &meta,
+        "/meta/series/tt9.json",
+        serde_json::json!({"meta": {"id": "tt9", "type": "series", "name": "Show", "videos": [
+            {"id": "tt9:1:1", "season": 1, "episode": 1},
+            {"id": "tt9:1:2", "season": 1, "episode": 2, "title": "Second"}
+        ]}}),
+    )
+    .await;
+    let streams = MockServer::start().await;
+    json(
+        &streams,
+        "/manifest.json",
+        serde_json::json!({
+            "id": "s", "version": "1", "name": "Streams",
+            "types": ["series"], "idPrefixes": ["tt"], "resources": ["stream"]
+        }),
+    )
+    .await;
+    json(
+        &streams,
+        "/stream/series/tt9:1:2.json",
+        serde_json::json!({"streams": [
+            {"url": "https://cdn.test/e2-720.mkv", "name": "S\n720p", "behaviorHints": {"bingeGroup": "s-720"}},
+            {"url": "https://cdn.test/e2-4k.mkv", "name": "S\n4K", "behaviorHints": {"bingeGroup": "s-4k"}}
+        ]}),
+    )
+    .await;
+    c.install_addon(&meta.uri()).await.unwrap();
+    c.install_addon(&streams.uri()).await.unwrap();
+
+    let next = c
+        .up_next("series", "tt9", "tt9:1:1", Some("s-4k"), Some(&streams.uri()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(next.video.id, "tt9:1:2");
+    let s = next.stream.unwrap();
+    assert_eq!(s.addon_name, "Streams");
+    assert_eq!(s.item.binge_group.as_deref(), Some("s-4k"));
+
+    let no_match = c
+        .up_next("series", "tt9", "tt9:1:1", Some("other"), None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        no_match.stream.is_none(),
+        "no matching source means the viewer picks"
+    );
+
+    assert!(
+        c.up_next("series", "tt9", "tt9:1:2", None, None)
+            .await
+            .unwrap()
+            .is_none(),
+        "last episode"
+    );
+
+    // Details come from the cache after the first fetch.
+    let meta_calls = meta
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == "/meta/series/tt9.json")
+        .count();
+    assert_eq!(meta_calls, 1);
+}

@@ -1,7 +1,7 @@
 //! Asks every suitable addon and combines the answers.
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use addon_client::{Meta, MetaPreview, Stream, StreamKind};
 use serde::Serialize;
@@ -15,6 +15,10 @@ use crate::store::InstalledAddon;
 /// Hard ceiling per addon, above the client's own timeout, so one stuck
 /// addon can't hold the whole result open.
 const ADDON_DEADLINE: Duration = Duration::from_secs(10);
+
+/// How long fetched details stay fresh, and how many are kept.
+const META_TTL: Duration = Duration::from_secs(30 * 60);
+const META_CACHE_SIZE: usize = 200;
 
 /// A row on Home: one catalog from one addon.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -220,6 +224,28 @@ impl Core {
 
     /// Details from the first addon, in the user's order, that has them.
     pub async fn meta(&self, kind: &str, id: &str) -> Result<Meta> {
+        let key = format!("{kind}/{id}");
+        {
+            let cache = self.inner.meta_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((at, meta)) = cache.get(&key)
+                && at.elapsed() < META_TTL
+            {
+                return Ok(meta.clone());
+            }
+        }
+        let meta = self.fetch_meta(kind, id).await?;
+        let mut cache = self.inner.meta_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= META_CACHE_SIZE {
+            cache.retain(|_, (at, _)| at.elapsed() < META_TTL);
+            if cache.len() >= META_CACHE_SIZE {
+                cache.clear();
+            }
+        }
+        cache.insert(key, (Instant::now(), meta.clone()));
+        Ok(meta)
+    }
+
+    async fn fetch_meta(&self, kind: &str, id: &str) -> Result<Meta> {
         let mut last_err = None;
         for addon in self.enabled_addons()? {
             if !addon.manifest.supports("meta", kind, id) {
