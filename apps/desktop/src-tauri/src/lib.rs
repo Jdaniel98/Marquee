@@ -264,6 +264,7 @@ pub fn run() {
             commands::diary_delete,
             commands::airplay_place,
             commands::airplay_prepare,
+            commands::airplay_resubtitle,
             commands::airplay_control,
             commands::torrent_stats,
             commands::torrent_prefs,

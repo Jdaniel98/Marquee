@@ -47,6 +47,8 @@ pub struct Item {
     pub full_duration: Option<f64>,
     /// Repackaged on request: dropped if no TV is picked soon.
     pub prepared: bool,
+    /// Carries subtitles to turn on (Apple's player leaves them off).
+    pub subtitles: bool,
 }
 
 impl Item {
@@ -56,6 +58,7 @@ impl Item {
             offset: 0.0,
             full_duration: None,
             prepared: false,
+            subtitles: false,
         }
     }
 }
@@ -84,7 +87,7 @@ mod platform {
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
-    use objc2_av_foundation::{AVPlayer, AVPlayerItem};
+    use objc2_av_foundation::{AVMediaCharacteristicLegible, AVPlayer, AVPlayerItem, AVPlayerItemStatus};
     use objc2_av_kit::{AVRoutePickerView, AVRoutePickerViewButtonState};
     use objc2_core_media::CMTime;
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSURL};
@@ -104,6 +107,8 @@ mod platform {
         full_duration: Option<f64>,
         /// The loaded item is a repackaging session, not the source itself.
         repackaged: bool,
+        /// Turn on the item's subtitles once it has loaded.
+        select_subs: bool,
         /// Replacing the item mid-AirPlay (a seek past what's been made)
         /// briefly reads as AirPlay ending; ignore that until then.
         switching_until: Option<Instant>,
@@ -119,7 +124,38 @@ mod platform {
             self.offset = 0.0;
             self.full_duration = None;
             self.repackaged = false;
+            self.select_subs = false;
             self.prepared_at = None;
+        }
+
+        /// Turn on the subtitle rendition once the item knows it has one.
+        /// The choice goes to the TV with the rest of the playback state.
+        fn select_subtitles(&mut self) {
+            if !self.select_subs {
+                return;
+            }
+            // SAFETY: main thread; objects owned by the bridge.
+            unsafe {
+                let Some(item) = self.player.currentItem() else {
+                    return;
+                };
+                if item.status() != AVPlayerItemStatus::ReadyToPlay {
+                    return;
+                }
+                self.select_subs = false;
+                // Ready items have their media selection loaded, so the
+                // synchronous lookup doesn't block.
+                #[allow(deprecated)]
+                let group = AVMediaCharacteristicLegible
+                    .and_then(|c| item.asset().mediaSelectionGroupForMediaCharacteristic(c));
+                match group {
+                    Some(g) => match g.options().firstObject() {
+                        Some(o) => item.selectMediaOption_inMediaSelectionGroup(Some(&*o), &g),
+                        None => tracing::warn!("AirPlay stream has no subtitle option"),
+                    },
+                    None => tracing::warn!("AirPlay stream has no subtitle group"),
+                }
+            }
         }
     }
 
@@ -178,6 +214,7 @@ mod platform {
                     offset: 0.0,
                     full_duration: None,
                     repackaged: false,
+                    select_subs: false,
                     switching_until: None,
                     prepared_at: None,
                 })
@@ -200,6 +237,7 @@ mod platform {
                 b.offset = item.as_ref().map_or(0.0, |i| i.offset);
                 b.full_duration = item.as_ref().and_then(|i| i.full_duration);
                 b.repackaged = item.as_ref().is_some_and(|i| i.prepared);
+                b.select_subs = item.as_ref().is_some_and(|i| i.subtitles);
                 b.prepared_at = item
                     .as_ref()
                     .filter(|i| i.prepared && !b.active)
@@ -296,6 +334,7 @@ mod platform {
         BRIDGE.with(|cell| {
             let mut guard = cell.borrow_mut();
             let Some(b) = guard.as_mut() else { return };
+            b.select_subtitles();
             // SAFETY: main thread; objects owned by the bridge.
             let (external, position, duration, rate) = unsafe {
                 let item = b.player.currentItem();

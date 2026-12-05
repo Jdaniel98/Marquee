@@ -9,6 +9,9 @@
 //! The result is served on the home network to the TV, one session at a
 //! time, behind a random token.
 //!
+//! Subtitles go along as a WebVTT rendition the TV draws itself (see
+//! [`subs`]).
+//!
 //! A session starts at a given position, so the TV picks up where the Mac
 //! was. Seeking past what's been made so far starts a new session there.
 
@@ -28,9 +31,13 @@ use axum::routing::get;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 
+pub mod subs;
+
 /// HLS segment length. Short enough to start fast, long enough that the
 /// playlist stays small.
 const SEGMENT_SECS: u32 = 6;
+/// The chosen subtitle track, as ffmpeg writes it.
+const SUBS_FILE: &str = "subs.vtt";
 /// Segments to have before handing the playlist to the TV.
 const READY_SEGMENTS: usize = 2;
 /// How long ffmpeg may take to produce them (slow sources, cold torrents).
@@ -76,6 +83,46 @@ pub struct Plan {
     /// Short video codec name: `h264` or `hevc`.
     pub video_codec: String,
     pub audio: Audio,
+    /// Subtitles to show on the TV.
+    pub subtitle: Option<Subtitle>,
+}
+
+/// Where the subtitles come from.
+#[derive(Debug, Clone)]
+pub enum SubtitleInput {
+    /// A text track inside the source, by ffmpeg's stream index.
+    Embedded(usize),
+    /// A separate file (an addon's subtitle URL, or a local path).
+    External(String),
+}
+
+/// Subtitles for the TV. Only text formats: image subtitles (PGS, VobSub)
+/// can't become WebVTT.
+#[derive(Debug, Clone)]
+pub struct Subtitle {
+    pub input: SubtitleInput,
+    pub language: Option<String>,
+    /// Shown in the TV's subtitle menu.
+    pub name: String,
+    /// mpv's subtitle delay: positive shows them later.
+    pub delay: f64,
+}
+
+/// Subtitle codecs that can be turned into WebVTT.
+pub fn is_text_subtitle(codec: &str) -> bool {
+    matches!(
+        codec,
+        "subrip"
+            | "srt"
+            | "ass"
+            | "ssa"
+            | "webvtt"
+            | "mov_text"
+            | "text"
+            | "microdvd"
+            | "subviewer"
+            | "eia_608"
+    )
 }
 
 /// A running session, ready for the TV.
@@ -167,6 +214,17 @@ pub fn ffmpeg_args(plan: &Plan, dir: &Path) -> Result<Vec<String>> {
     );
     a.push(dir.join("seg%05d.m4s").to_string_lossy().into_owned());
     a.push(dir.join("index.m3u8").to_string_lossy().into_owned());
+    // An embedded track comes out of the same read as a second output,
+    // written cue by cue, so a remote file isn't fetched twice.
+    if let Some(Subtitle {
+        input: SubtitleInput::Embedded(i),
+        ..
+    }) = &plan.subtitle
+    {
+        a.extend(["-map".into(), format!("0:{i}")]);
+        a.extend(["-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt"].map(String::from));
+        a.push(dir.join(SUBS_FILE).to_string_lossy().into_owned());
+    }
     Ok(a)
 }
 
@@ -219,7 +277,22 @@ struct Running {
     child: Child,
 }
 
-type Sessions = Arc<Mutex<HashMap<String, PathBuf>>>;
+/// What the server needs to know about a session.
+#[derive(Clone)]
+struct SessionFiles {
+    dir: PathBuf,
+    subs: Option<SubsInfo>,
+}
+
+#[derive(Clone)]
+struct SubsInfo {
+    language: Option<String>,
+    name: String,
+    /// Seconds to move every cue by.
+    shift: f64,
+}
+
+type Sessions = Arc<Mutex<HashMap<String, SessionFiles>>>;
 
 pub struct Caster {
     ffmpeg: PathBuf,
@@ -267,6 +340,7 @@ impl Caster {
         let dir = self.root.join(&token);
         std::fs::create_dir_all(&dir)?;
         let args = ffmpeg_args(plan, &dir)?;
+        let subs = self.prepare_subtitles(plan, &dir).await;
         let mut child = Command::new(&self.ffmpeg)
             .args(&args)
             .stdin(Stdio::null())
@@ -306,18 +380,62 @@ impl Caster {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(token.clone(), dir.clone());
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            token.clone(),
+            SessionFiles {
+                dir: dir.clone(),
+                subs: subs.clone(),
+            },
+        );
         self.running
             .lock()
             .await
             .insert(token.clone(), Running { dir, child });
+        let playlist = if subs.is_some() {
+            "master.m3u8"
+        } else {
+            "index.m3u8"
+        };
         Ok(Session {
-            url: format!("http://{}/h/{token}/index.m3u8", self.addr),
+            url: format!("http://{}/h/{token}/{playlist}", self.addr),
             token,
             offset: plan.start.max(0.0),
+        })
+    }
+
+    /// Work out the subtitles' timing, converting a separate file to WebVTT
+    /// first. Subtitles failing never stops the video.
+    async fn prepare_subtitles(&self, plan: &Plan, dir: &Path) -> Option<SubsInfo> {
+        let sub = plan.subtitle.as_ref()?;
+        let shift = match &sub.input {
+            // Cut from the same read as the video: already on its timeline.
+            SubtitleInput::Embedded(_) => sub.delay,
+            SubtitleInput::External(src) => {
+                let run = Command::new(&self.ffmpeg)
+                    .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i"])
+                    .arg(src)
+                    .args(["-f", "webvtt"])
+                    .arg(dir.join(SUBS_FILE))
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .kill_on_drop(true)
+                    .status();
+                match tokio::time::timeout(Duration::from_secs(20), run).await {
+                    Ok(Ok(s)) if s.success() => {}
+                    other => {
+                        tracing::warn!(?other, "couldn't convert the subtitles for AirPlay");
+                        return None;
+                    }
+                }
+                // The file's times are from the start of the video.
+                sub.delay - plan.start.max(0.0)
+            }
+        };
+        Some(SubsInfo {
+            language: sub.language.clone(),
+            name: sub.name.clone(),
+            shift,
         })
     }
 
@@ -328,7 +446,7 @@ impl Caster {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(token)
-            .cloned();
+            .map(|s| s.dir.clone());
         dir.and_then(|d| std::fs::read_to_string(d.join("index.m3u8")).ok())
             .map_or(0.0, |t| playlist_duration(&t).0)
     }
@@ -351,6 +469,25 @@ impl Caster {
             self.stop(&t).await;
         }
     }
+}
+
+/// `master.m3u8`, `subs.m3u8` or `subN.vtt`, made fresh from what ffmpeg
+/// has written so far.
+async fn subtitle_file(dir: &Path, file: &str, info: &SubsInfo) -> Option<Vec<u8>> {
+    if file == "master.m3u8" {
+        return Some(subs::master(info.language.as_deref(), &info.name).into_bytes());
+    }
+    let video = tokio::fs::read_to_string(dir.join("index.m3u8")).await.ok()?;
+    if file == "subs.m3u8" {
+        return Some(subs::playlist(&video).into_bytes());
+    }
+    let n: usize = file.strip_prefix("sub")?.strip_suffix(".vtt")?.parse().ok()?;
+    let (from, to) = *subs::segment_bounds(&video).get(n)?;
+    // Missing (no cues yet, or a failed conversion) is just an empty segment.
+    let text = tokio::fs::read_to_string(dir.join(SUBS_FILE))
+        .await
+        .unwrap_or_default();
+    Some(subs::segment(&subs::parse_vtt(&text), from, to, info.shift).into_bytes())
 }
 
 /// A playlist without an end tag reads as live, and players start near its
@@ -376,6 +513,8 @@ fn content_type(file: &str) -> &'static str {
         "application/vnd.apple.mpegurl"
     } else if file.ends_with(".m4s") {
         "video/iso.segment"
+    } else if file.ends_with(".vtt") {
+        "text/vtt; charset=utf-8"
     } else {
         "video/mp4"
     }
@@ -391,22 +530,34 @@ async fn serve(
         .and_then(|h| h.to_str().ok())
         .is_some_and(|h| h == s.host);
     // Only the files ffmpeg writes: no paths, nothing else in the folder.
-    let name_ok =
-        (file == "index.m3u8" || file == "init.mp4" || (file.starts_with("seg") && file.ends_with(".m4s")))
-            && file.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
+    let name_ok = (matches!(
+        file.as_str(),
+        "index.m3u8" | "master.m3u8" | "subs.m3u8" | "init.mp4"
+    ) || (file.starts_with("seg") && file.ends_with(".m4s"))
+        || (file.starts_with("sub") && file.ends_with(".vtt")))
+        && file.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
     if !host_ok || !name_ok {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let dir = s
+    let session = s
         .sessions
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&token)
         .cloned();
-    let Some(dir) = dir else {
+    let Some(SessionFiles { dir, subs }) = session else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    match tokio::fs::read(dir.join(&file)).await {
+    let read = if file.starts_with("index") || file.starts_with("seg") || file == "init.mp4" {
+        tokio::fs::read(dir.join(&file)).await.ok()
+    } else {
+        // Subtitle files are made from ffmpeg's output on request.
+        match &subs {
+            Some(info) => subtitle_file(&dir, &file, info).await,
+            None => None,
+        }
+    };
+    match read.ok_or(()) {
         Ok(mut bytes) => {
             if file.ends_with(".m3u8") {
                 bytes = from_the_start(&String::from_utf8_lossy(&bytes)).into_bytes();
@@ -417,7 +568,8 @@ async fn serve(
                 HeaderValue::from_static(content_type(&file)),
             );
             // The playlist grows while ffmpeg works; segments never change.
-            let cache = if file.ends_with(".m3u8") {
+            // Subtitle segments are cut on request, so may still fill in.
+            let cache = if file.ends_with(".m3u8") || file.ends_with(".vtt") {
                 "no-cache"
             } else {
                 "max-age=3600"
@@ -447,6 +599,7 @@ mod tests {
                 codec: Some(audio.into()),
                 channels: Some(channels),
             },
+            subtitle: None,
         }
     }
 
@@ -472,6 +625,26 @@ mod tests {
             ffmpeg_args(&plan("av1", "aac", 2), Path::new("/x")),
             Err(Error::Codec(_))
         ));
+    }
+
+    #[test]
+    fn embedded_subtitles_come_from_the_same_read() {
+        let mut p = plan("h264", "aac", 2);
+        p.subtitle = Some(Subtitle {
+            input: SubtitleInput::Embedded(3),
+            language: Some("en".into()),
+            name: "English".into(),
+            delay: 0.0,
+        });
+        let a = joined(&p);
+        assert_eq!(a.matches(" -i ").count(), 1, "one read of the source");
+        assert!(
+            a.ends_with("/tmp/s/index.m3u8 -map 0:3 -c:s webvtt -flush_packets 1 -f webvtt /tmp/s/subs.vtt")
+        );
+        // A separate file is converted on its own, not by this command.
+        p.subtitle.as_mut().unwrap().input = SubtitleInput::External("https://subs.test/en.srt".into());
+        assert!(!joined(&p).contains("webvtt"));
+        assert!(is_text_subtitle("subrip") && !is_text_subtitle("hdmv_pgs_subtitle"));
     }
 
     #[test]

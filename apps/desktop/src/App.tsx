@@ -183,13 +183,49 @@ export default function App() {
     const forVideo = prepFor.current;
     setAirplayPrep("preparing");
     try {
-      await airplay.prepare();
+      const note = await airplay.prepare();
       if (prepFor.current === forVideo) setAirplayPrep("ready");
+      if (note) say(note);
     } catch (e) {
       if (prepFor.current === forVideo) setAirplayPrep("idle");
       say(String(e));
     }
   }, [say]);
+
+  const subsKey = `${subs.activeTrack?.id ?? "off"}|${(state.subDelay ?? 0).toFixed(1)}`;
+  // A stream prepared with other subtitles is stale: prepare again.
+  const preparedWith = useRef<string | null>(null);
+  useEffect(() => {
+    if (airplayPrep !== "ready") preparedWith.current = null;
+    else if (preparedWith.current === null) preparedWith.current = subsKey;
+    else if (preparedWith.current !== subsKey && !airplayState.active) setAirplayPrep("idle");
+  }, [airplayPrep, subsKey, airplayState.active]);
+
+  // Subtitles turned on, off, changed or nudged while the TV plays: remake
+  // its stream from where it is, once the person stops changing them.
+  const tvAt = useRef(0);
+  tvAt.current = airplayState.position ?? 0;
+  const lastSubsKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!airplayState.active) {
+      lastSubsKey.current = null;
+      return;
+    }
+    if (lastSubsKey.current === null) {
+      lastSubsKey.current = subsKey;
+      return;
+    }
+    if (lastSubsKey.current === subsKey) return;
+    const t = window.setTimeout(() => {
+      lastSubsKey.current = subsKey;
+      say("Updating subtitles on your TV…");
+      airplay
+        .resubtitle(tvAt.current)
+        .then((note) => note && say(note))
+        .catch((e) => say(String(e)));
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [airplayState.active, subsKey, say]);
 
   const upNext = useUpNext({
     nowPlaying,
@@ -301,7 +337,15 @@ export default function App() {
         />
         {showHud && <Hud state={state} info={info} blurStress={blurStress} torrent={torrentStats} />}
         {airplayState.active && (
-          <AirplayScreen state={airplayState} title={playing} background={nowPlaying?.context.background} />
+          <AirplayScreen
+            state={airplayState}
+            title={playing}
+            background={nowPlaying?.context.background}
+            subtitlesOn={!!subs.activeTrack}
+            onSubtitles={() => {
+              subs.toggle().then(say);
+            }}
+          />
         )}
         {skipCtl.active && !upNext.next && (
           <SkipButton

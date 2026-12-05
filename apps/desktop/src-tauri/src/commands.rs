@@ -555,24 +555,46 @@ pub fn airplay_place(app: tauri::AppHandle, rect: Option<crate::airplay::Rect>) 
     crate::airplay::place(&app, rect);
 }
 
-/// Repackage what's playing into something the TV can play (MKV, or a
-/// link that needs headers), from where the person is. The AirPlay button
-/// then hands that to the TV. Takes a few seconds; ffmpeg must be installed.
-#[tauri::command]
-pub async fn airplay_prepare(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+/// Repackage what's playing into something the TV can play (MKV, a link
+/// that needs headers, or anything with subtitles on), from `at` or where
+/// the person is. The AirPlay button then hands that to the TV; while
+/// AirPlaying, the TV switches to it. Takes a few seconds; ffmpeg must be
+/// installed. Returns a note when the subtitles can't go along.
+async fn repackage(app: &tauri::AppHandle, state: &AppState, at: Option<f64>) -> CmdResult<Option<String>> {
     let ps = state.player()?.state();
-    let at = ps.position.unwrap_or(0.0);
-    let session = state.cast.start_at(&ps, at).await.map_err(cast_error)?;
+    let at = at.or(ps.position).unwrap_or(0.0);
+    let (session, note) = state.cast.start_at(&ps, at).await.map_err(cast_error)?;
+    let subtitles = session.url.ends_with("master.m3u8");
     crate::airplay::set_source(
-        &app,
+        app,
         Some(crate::airplay::Item {
             url: session.url,
             offset: session.offset,
             full_duration: ps.duration,
             prepared: true,
+            subtitles,
         }),
     );
-    Ok(())
+    Ok(note)
+}
+
+#[tauri::command]
+pub async fn airplay_prepare(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<Option<String>> {
+    repackage(&app, &state, None).await
+}
+
+/// The subtitles changed while the TV plays: remake the stream from where
+/// the TV is, so it shows the new ones.
+#[tauri::command]
+pub async fn airplay_resubtitle(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    position: f64,
+) -> CmdResult<Option<String>> {
+    if !position.is_finite() || position < 0.0 {
+        return Err("bad position".into());
+    }
+    repackage(&app, &state, Some(position)).await
 }
 
 /// ffmpeg's errors, in words a person can act on.
@@ -606,17 +628,7 @@ pub async fn airplay_control(
         let made = state.cast.produced().await;
         let outside = *target < session.offset || *target > session.offset + made - 4.0;
         if outside {
-            let ps = state.player()?.state();
-            let next = state.cast.start_at(&ps, *target).await.map_err(cast_error)?;
-            crate::airplay::set_source(
-                &app,
-                Some(crate::airplay::Item {
-                    url: next.url,
-                    offset: next.offset,
-                    full_duration: ps.duration,
-                    prepared: true,
-                }),
-            );
+            repackage(&app, &state, Some(*target)).await?;
             return Ok(());
         }
     }

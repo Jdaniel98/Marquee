@@ -25,8 +25,13 @@ export const airplay = {
   pause: () => invoke<void>("airplay_control", { action: "pause", position: null }),
   seek: (position: number) => invoke<void>("airplay_control", { action: "seek", position }),
   stop: () => invoke<void>("airplay_control", { action: "stop", position: null }),
-  /** Repackage what's playing for the TV, from where it is now. */
-  prepare: () => invoke<void>("airplay_prepare"),
+  /**
+   * Repackage what's playing for the TV, from where it is now. Resolves to
+   * a note when the subtitles can't go along.
+   */
+  prepare: () => invoke<string | null>("airplay_prepare"),
+  /** Remake the TV's stream from `position` after the subtitles changed. */
+  resubtitle: (position: number) => invoke<string | null>("airplay_resubtitle", { position }),
 };
 
 /** Whether a repackaged stream is being made or waiting for a TV. */
@@ -75,6 +80,15 @@ export function isShareable(item: StreamItem): boolean {
 export type AirplayMode = { mode: "direct" | "prepare" | "none"; reason: string };
 
 const NATIVE_AUDIO = ["aac", "ac3", "eac3", "mp3", "alac"];
+/** Subtitle formats that become WebVTT for the TV (mirrors `is_text_subtitle`). */
+const TEXT_SUBS = ["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "microdvd", "subviewer", "eia_608"];
+
+/** Whether the subtitles on screen can be shown on the TV too. */
+export function textSubtitlesOn(state: PlayerState): boolean {
+  const t = state.tracks.find((t) => t.kind === "sub" && t.selected);
+  if (!t) return false;
+  return t.codec ? TEXT_SUBS.includes(t.codec) : t.external;
+}
 
 export function airplayable(state: PlayerState, shareable: boolean, block?: string | null): AirplayMode {
   if (block) return { mode: "none", reason: block };
@@ -85,11 +99,15 @@ export function airplayable(state: PlayerState, shareable: boolean, block?: stri
   const container = state.fileFormat ?? "";
   const nativeContainer = /mp4|mov|hls/.test(container);
   const nativeAudio = !state.audioCodec || NATIVE_AUDIO.includes(state.audioCodec);
-  if (shareable && nativeContainer && nativeAudio) return { mode: "direct", reason: "AirPlay" };
+  // Subtitles travel inside the repackaged stream; the TV can't draw mpv's.
+  const subs = textSubtitlesOn(state);
+  if (shareable && nativeContainer && nativeAudio && !subs) return { mode: "direct", reason: "AirPlay" };
   const what = !nativeContainer
     ? `${container.includes("matroska") ? "MKV" : container.toUpperCase() || "This"} files need`
     : !nativeAudio
       ? `${state.audioCodec!.toUpperCase()} audio needs`
-      : "This link needs";
+      : subs
+        ? "Subtitles need"
+        : "This link needs";
   return { mode: "prepare", reason: `AirPlay: ${what} preparing for your TV first` };
 }

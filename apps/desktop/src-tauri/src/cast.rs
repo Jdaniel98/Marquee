@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use marquee_cast::{Audio, Caster, Plan, Session};
+use marquee_cast::{Audio, Caster, Plan, Session, Subtitle, SubtitleInput, is_text_subtitle};
 use mpv_host::{PlayerState, TrackKind};
 
 /// The stream in the player, as ffmpeg will need to open it.
@@ -54,8 +54,9 @@ impl Cast {
     }
 
     /// Start repackaging what's playing from `at` seconds, replacing any
-    /// session already running.
-    pub async fn start_at(&self, state: &PlayerState, at: f64) -> Result<Session, String> {
+    /// session already running. Also returns a note for the person when
+    /// their subtitles can't go along.
+    pub async fn start_at(&self, state: &PlayerState, at: f64) -> Result<(Session, Option<String>), String> {
         let source = self
             .source
             .lock()
@@ -77,12 +78,14 @@ impl Cast {
                 channels: t.channels.and_then(|c| u32::try_from(c).ok()),
             })
             .unwrap_or_default();
+        let (subtitle, note) = subtitle(state);
         let plan = Plan {
             input: source.url,
             headers: source.headers,
             start: at.max(0.0),
             video_codec,
             audio,
+            subtitle,
         };
         let caster = self.caster().await?;
         let old = self.session.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -91,7 +94,7 @@ impl Cast {
         }
         let session = caster.start_session(&plan).await.map_err(|e| e.to_string())?;
         *self.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
-        Ok(session)
+        Ok((session, note))
     }
 
     /// Seconds of the current session made so far.
@@ -118,4 +121,42 @@ impl Cast {
         let me = self.clone();
         tauri::async_runtime::spawn(async move { me.stop().await });
     }
+}
+
+/// The subtitles shown in mpv, as the TV will get them.
+fn subtitle(state: &PlayerState) -> (Option<Subtitle>, Option<String>) {
+    let Some(t) = state
+        .tracks
+        .iter()
+        .find(|t| t.kind == Some(TrackKind::Sub) && t.selected)
+    else {
+        return (None, None);
+    };
+    let codec = t.codec.as_deref().unwrap_or("");
+    // Addon subtitles have no codec until loaded; they're text formats.
+    if !(is_text_subtitle(codec) || (codec.is_empty() && t.external)) {
+        return (
+            None,
+            Some("These subtitles are images (like PGS), which can't be shown on the TV. Choose a text subtitle to see them there.".into()),
+        );
+    }
+    let input = match (t.external, &t.source, t.ff_index) {
+        (true, Some(src), _) => SubtitleInput::External(src.clone()),
+        (false, _, Some(i)) if i >= 0 => SubtitleInput::Embedded(i as usize),
+        _ => return (None, None),
+    };
+    let name = t
+        .title
+        .clone()
+        .or_else(|| t.lang.clone())
+        .unwrap_or_else(|| "Subtitles".into());
+    (
+        Some(Subtitle {
+            input,
+            language: t.lang.clone(),
+            name,
+            delay: state.sub_delay.unwrap_or(0.0),
+        }),
+        None,
+    )
 }

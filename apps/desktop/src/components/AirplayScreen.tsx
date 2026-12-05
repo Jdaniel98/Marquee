@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { airplay, type AirplayState } from "../lib/airplay";
 import { formatTime } from "../lib/player";
-import { AirplayIcon, Back10, Fwd10, Pause, Play } from "./icons";
+import { AirplayIcon, Back10, Captions, Fwd10, Pause, Play } from "./icons";
 
 interface Props {
   state: AirplayState;
   title: string;
   background: string | null | undefined;
+  subtitlesOn: boolean;
+  onSubtitles: () => void;
 }
 
 /** What the Mac shows while the TV plays. */
-export function AirplayScreen({ state, title, background }: Props) {
+export function AirplayScreen({ state, title, background, subtitlesOn, onSubtitles }: Props) {
   const slot = useRef<HTMLSpanElement>(null);
   const [scrub, setScrub] = useState<number | null>(null);
 
@@ -82,6 +84,14 @@ export function AirplayScreen({ state, title, background }: Props) {
             </button>
           </div>
           <div className="group right">
+            <button
+              className={`icon-btn ${subtitlesOn ? "on" : ""}`}
+              onClick={onSubtitles}
+              aria-label="Subtitles on the TV"
+              title="Subtitles on the TV (C)"
+            >
+              <Captions on={subtitlesOn} />
+            </button>
             <button className="btn" onClick={() => airplay.stop()}>
               Stop AirPlay
             </button>
