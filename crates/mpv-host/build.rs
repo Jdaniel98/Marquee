@@ -1,8 +1,10 @@
 //! Tells the linker where to find libmpv.
 //!
 //! libmpv2-sys links `-lmpv` but doesn't add a search path. On macOS, mpv
-//! usually comes from Homebrew, whose prefix differs between Apple silicon
-//! (/opt/homebrew) and Intel (/usr/local). `MPV_LIB_DIR` overrides both.
+//! comes from Homebrew on Apple silicon (/opt/homebrew) and from MacPorts
+//! on Intel (/opt/local), since Homebrew no longer builds Intel packages.
+//! An older Intel Homebrew install (/usr/local) also works. `MPV_LIB_DIR`
+//! overrides all of these.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -24,13 +26,15 @@ fn main() {
             .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()).join("lib"));
         let candidates = from_brew
             .into_iter()
-            .chain(["/opt/homebrew/lib", "/usr/local/lib"].map(PathBuf::from));
+            .chain(["/opt/homebrew/lib", "/opt/local/lib", "/usr/local/lib"].map(PathBuf::from));
         for dir in candidates {
-            if dir.join("libmpv.dylib").exists() {
+            if dir.join("libmpv.dylib").exists() || dir.join("libmpv.2.dylib").exists() {
                 println!("cargo:rustc-link-search=native={}", dir.display());
                 return;
             }
         }
-        println!("cargo:warning=libmpv not found. Run `brew install mpv` or set MPV_LIB_DIR.");
+        println!(
+            "cargo:warning=libmpv not found. Run ./scripts/setup-macos.sh, or set MPV_LIB_DIR to the folder with libmpv.dylib."
+        );
     }
 }

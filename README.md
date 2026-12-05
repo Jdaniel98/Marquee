@@ -35,7 +35,7 @@ Anything an addon returns is treated as untrusted: responses are size-limited an
 
 ## Development
 
-Requires macOS 12+, Homebrew, Rust (stable) and Node 22 with pnpm.
+Requires macOS 12+, Rust (stable), Node 22 with pnpm, and libmpv: from Homebrew on Apple silicon, or from MacPorts (`mpv +libmpv`) on Intel, where Homebrew no longer ships prebuilt packages. The setup script handles both.
 
 ```sh
 ./scripts/setup-macos.sh

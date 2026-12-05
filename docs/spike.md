@@ -19,7 +19,7 @@ If the embedded path fails, the fallbacks are, in order: `wid` mode (mpv draws i
 ## Running it
 
 ```sh
-./scripts/setup-macos.sh   # Homebrew mpv, Rust, Node, pnpm
+./scripts/setup-macos.sh   # mpv (Homebrew or MacPorts on Intel), Rust, Node, pnpm
 pnpm dev                   # embedded mode (default on macOS)
 MARQUEE_MPV_MODE=wid pnpm dev
 MARQUEE_MPV_MODE=window pnpm dev
