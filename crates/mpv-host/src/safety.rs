@@ -108,6 +108,33 @@ pub fn check_command(name: &str, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Checks an HTTP header an addon asks the player to send. Names must be
+/// plain tokens; values can't contain line breaks (header injection) or
+/// commas (mpv's list separator for `http-header-fields`).
+pub fn check_header(name: &str, value: &str) -> Result<()> {
+    let name_ok = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
+    let value_ok = value.len() <= 1024
+        && !value
+            .bytes()
+            .any(|b| b == b'\r' || b == b'\n' || b == b',' || b == 0);
+    const FORBIDDEN: &[&str] = &[
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "cookie",
+    ];
+    if name_ok && value_ok && !FORBIDDEN.contains(&name.to_ascii_lowercase().as_str()) {
+        Ok(())
+    } else {
+        Err(Error::NotAllowed(format!("header `{name}`")))
+    }
+}
+
 pub fn check_property(name: &str) -> Result<()> {
     if PROPERTIES.contains(&name) {
         Ok(())
@@ -156,5 +183,16 @@ mod tests {
         assert!(check_command("frame-step", &a(&["x"])).is_err());
         assert!(check_property("volume").is_ok());
         assert!(check_property("input-ipc-server").is_err());
+    }
+
+    #[test]
+    fn headers() {
+        assert!(check_header("User-Agent", "Mozilla/5.0").is_ok());
+        assert!(check_header("Referer", "https://site.test/").is_ok());
+        assert!(check_header("X-Bad", "a\r\nHost: evil").is_err());
+        assert!(check_header("X-List", "a,b").is_err());
+        assert!(check_header("Bad Name", "v").is_err());
+        assert!(check_header("Host", "evil.test").is_err());
+        assert!(check_header("Cookie", "session=1").is_err());
     }
 }

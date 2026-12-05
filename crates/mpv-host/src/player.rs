@@ -45,6 +45,16 @@ impl Default for PlayerOptions {
     }
 }
 
+/// Per-load settings from the host (never from the UI directly).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LoadOptions {
+    /// Start here, in seconds, to resume.
+    pub start: Option<f64>,
+    /// HTTP headers an addon asks for, such as a User-Agent or Referer.
+    /// Checked with [`safety::check_header`]; invalid ones are dropped.
+    pub headers: Vec<(String, String)>,
+}
+
 /// A value for [`Player::set_property`].
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
@@ -115,6 +125,8 @@ const OBSERVED: &[(&str, Format)] = &[
 ];
 
 type Listener = Box<dyn Fn(&PlayerState) + Send + 'static>;
+
+const DEFAULT_UA: &str = concat!("Marquee/", env!("CARGO_PKG_VERSION"));
 
 /// A libmpv instance. Cheap to share behind an `Arc`.
 pub struct Player {
@@ -207,7 +219,43 @@ impl Player {
 
     /// Open a source after checking it with [`safety::check_source`].
     pub fn load(&self, source: &str) -> Result<()> {
+        self.load_with(source, &LoadOptions::default())
+    }
+
+    /// Open a source with a start position and request headers.
+    pub fn load_with(&self, source: &str, opts: &LoadOptions) -> Result<()> {
         let source = safety::check_source(source)?;
+        // `start` and the header options apply to the next file, so set
+        // them every time to clear the previous file's values.
+        match opts.start {
+            Some(t) if t.is_finite() && t > 0.0 => {
+                self.mpv.set_property("start", format!("{t:.3}").as_str())?
+            }
+            _ => self.mpv.set_property("start", "none")?,
+        }
+        let mut user_agent = String::new();
+        let mut fields = vec![];
+        for (k, v) in &opts.headers {
+            if safety::check_header(k, v).is_err() {
+                tracing::warn!(header = %k, "dropping invalid stream header");
+                continue;
+            }
+            if k.eq_ignore_ascii_case("user-agent") {
+                user_agent = v.clone();
+            } else {
+                fields.push(format!("{k}: {v}"));
+            }
+        }
+        self.mpv
+            .set_property("http-header-fields", fields.join(",").as_str())?;
+        self.mpv.set_property(
+            "user-agent",
+            if user_agent.is_empty() {
+                DEFAULT_UA
+            } else {
+                &user_agent
+            },
+        )?;
         {
             let mut s = self.state.lock().unwrap();
             *s = PlayerState {

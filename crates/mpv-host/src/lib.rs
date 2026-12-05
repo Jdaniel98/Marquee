@@ -21,4 +21,4 @@ pub mod safety;
 pub mod macos;
 
 pub use error::{Error, Result};
-pub use player::{Player, PlayerOptions, PlayerState, PropValue, RenderMode};
+pub use player::{LoadOptions, Player, PlayerOptions, PlayerState, PropValue, RenderMode};

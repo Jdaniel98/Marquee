@@ -59,6 +59,20 @@ fn plays_pauses_seeks_and_reports_state() {
         s.position.is_some_and(|p| (p - 10.0).abs() < 0.5)
     });
 
+    // Loading through the host path applies a start position.
+    let exe = std::env::current_exe().unwrap();
+    let opts = mpv_host::LoadOptions {
+        start: Some(5.0),
+        headers: vec![("Referer".into(), "https://a.test/".into())],
+    };
+    // A non-media file fails to play, but the options must be accepted.
+    player.load_with(exe.to_str().unwrap(), &opts).unwrap();
+    assert_eq!(player.get_string("start").as_deref(), Some("5"));
+    assert_eq!(
+        player.get_string("http-header-fields").as_deref(),
+        Some("Referer: https://a.test/")
+    );
+
     assert!(player.command("run", &["sh".into()]).is_err());
     assert!(
         player
