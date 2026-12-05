@@ -22,7 +22,10 @@ async fn streams_a_file_from_a_local_seeder() {
     // runners have IPv6; some sandboxes don't, and there this can't run.
     if std::net::UdpSocket::bind("[::]:0").is_err() {
         // CI sets this so the test can't pass by skipping.
-        assert!(std::env::var_os("MARQUEE_TORRENT_E2E").is_none(), "IPv6 sockets are required here");
+        assert!(
+            std::env::var_os("MARQUEE_TORRENT_E2E").is_none(),
+            "IPv6 sockets are required here"
+        );
         eprintln!("skipped: no IPv6 sockets on this machine");
         return;
     }
