@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Puzzle } from "../components/icons";
-import { api, type InstalledAddon, type SkipPrefs } from "../lib/api";
+import { api, type InstalledAddon, type SkipPrefs, type SubtitlePrefs } from "../lib/api";
+import { COMMON_LANGUAGES, languageName } from "../lib/languages";
 
 function resourceNames(a: InstalledAddon): string[] {
   const labels: Record<string, string> = { catalog: "Catalogs", meta: "Details", stream: "Streams", subtitles: "Subtitles" };
@@ -41,6 +42,112 @@ function PlaybackSettings() {
           </span>
         </label>
       ))}
+    </section>
+  );
+}
+
+const SIZE_CHOICES: [string, number][] = [
+  ["Small", 0.85],
+  ["Medium", 1],
+  ["Large", 1.25],
+  ["Extra large", 1.5],
+];
+
+/** Subtitle language, size and look. Changes apply to the player at once. */
+function SubtitleSettings() {
+  const [prefs, setPrefs] = useState<SubtitlePrefs | null>(null);
+  useEffect(() => {
+    api.subtitlePrefs().then(setPrefs).catch(() => {});
+  }, []);
+  const update = (patch: Partial<SubtitlePrefs>) => {
+    if (!prefs) return;
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    api.setSubtitlePrefs(next).catch(() => setPrefs(prefs));
+  };
+  const scale = prefs?.scale ?? 1;
+  return (
+    <section className="settings-section">
+      <h2>Subtitles</h2>
+      <p className="page-lede left">
+        Press C while watching to turn subtitles on or off, and Z or X to move them earlier or later. Subtitles come from the
+        video file first, then from any subtitles addon you install.
+      </p>
+      <div className="caption-preview" aria-hidden>
+        <span className={prefs?.background ? "box" : undefined} style={{ fontSize: `${Math.round(22 * scale)}px` }}>
+          The best stories start with a single frame.
+        </span>
+      </div>
+      <label className="setting-row">
+        <span>
+          <b>Show subtitles automatically</b>
+          <span className="muted"> · in your language, when available</span>
+        </span>
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={prefs?.autoSubtitles ?? false}
+            disabled={!prefs}
+            onChange={() => update({ autoSubtitles: !prefs?.autoSubtitles })}
+          />
+          <span />
+        </span>
+      </label>
+      <label className="setting-row">
+        <b>Subtitle language</b>
+        <select value={prefs?.language ?? "en"} disabled={!prefs} onChange={(e) => update({ language: e.target.value })}>
+          {COMMON_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {languageName(l)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="setting-row">
+        <b>Audio language</b>
+        <select
+          value={prefs?.audioLanguage ?? ""}
+          disabled={!prefs}
+          onChange={(e) => update({ audioLanguage: e.target.value || null })}
+        >
+          <option value="">The video's default</option>
+          {COMMON_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {languageName(l)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="setting-row">
+        <b>Size</b>
+        <div className="segmented wide">
+          {SIZE_CHOICES.map(([label, value]) => (
+            <button
+              key={label}
+              className={Math.abs(scale - value) < 0.01 ? "on" : ""}
+              disabled={!prefs}
+              onClick={() => update({ scale: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="setting-row">
+        <span>
+          <b>Background</b>
+          <span className="muted"> · a dark box behind the text, easier to read on bright scenes</span>
+        </span>
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={prefs?.background ?? false}
+            disabled={!prefs}
+            onChange={() => update({ background: !prefs?.background })}
+          />
+          <span />
+        </span>
+      </label>
     </section>
   );
 }
@@ -239,6 +346,7 @@ export function Addons({ onChanged }: { onChanged: () => void }) {
       {addons?.length === 0 && <p className="muted">No addons installed.</p>}
 
       <PlaybackSettings />
+      <SubtitleSettings />
       <ArtworkSettings />
     </main>
   );

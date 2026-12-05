@@ -29,6 +29,17 @@
     "tt",
     "mq"
    ]
+  },
+  {
+   "name": "subtitles",
+   "types": [
+    "movie",
+    "series"
+   ],
+   "idPrefixes": [
+    "tt2285752",
+    "mqblender"
+   ]
   }
  ],
  "catalogs": [

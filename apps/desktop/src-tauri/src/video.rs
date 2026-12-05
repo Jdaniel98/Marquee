@@ -95,6 +95,12 @@ fn create_player(app: &AppHandle, mode: RenderMode) -> Result<Arc<Player>, mpv_h
     )?;
     let player = Arc::new(player);
     let _ = app.state::<AppState>().player.set(player.clone());
+    if let Ok(core) = app.state::<AppState>().core() {
+        match core.subtitle_prefs() {
+            Ok(prefs) => crate::apply_subtitle_prefs(&player, &prefs),
+            Err(e) => tracing::warn!(error = %e, "couldn't read subtitle settings"),
+        }
+    }
     tracing::info!(?mode, ?tuning, "player ready");
     Ok(player)
 }

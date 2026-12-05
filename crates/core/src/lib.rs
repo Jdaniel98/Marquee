@@ -15,6 +15,7 @@ mod next;
 mod quality;
 mod skip;
 mod store;
+mod subtitles;
 mod tmdb;
 
 use std::collections::HashMap;
@@ -32,6 +33,7 @@ pub use next::{UpNext, UpNextStream, next_video};
 pub use quality::Quality;
 pub use skip::{Segment, SegmentKind, SegmentSource, SkipPrefs, SkipQuery, segments_from_chapters};
 pub use store::{InstalledAddon, Progress, ProgressUpdate};
+pub use subtitles::{SubtitlePrefs, SubtitleSource};
 pub use tmdb::EpisodeArt;
 
 /// The app core. Cheap to clone.

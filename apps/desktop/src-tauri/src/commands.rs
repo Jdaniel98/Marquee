@@ -7,7 +7,7 @@ use std::time::Instant;
 use addon_client::{Meta, MetaPreview};
 use marquee_core::{
     CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, Segment, SkipPrefs,
-    SkipQuery, StreamGroup, TitleRef, UpNext,
+    SkipQuery, StreamGroup, SubtitlePrefs, SubtitleSource, TitleRef, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -337,6 +337,67 @@ pub fn skip_prefs(state: State<'_, AppState>) -> CmdResult<SkipPrefs> {
 #[tauri::command]
 pub fn set_skip_prefs(state: State<'_, AppState>, prefs: SkipPrefs) -> CmdResult<()> {
     state.core()?.set_skip_prefs(prefs).map_err(err)
+}
+
+// ---------- Subtitles ----------
+
+/// Load an addon's subtitle file into the player, optionally selecting it.
+#[tauri::command]
+pub fn player_add_subtitle(
+    state: State<'_, AppState>,
+    url: String,
+    label: String,
+    lang: String,
+    select: bool,
+) -> CmdResult<()> {
+    state
+        .player()?
+        .add_subtitle(&url, &label, &lang, select)
+        .map_err(err)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamSubtitle {
+    addon_name: String,
+    #[serde(flatten)]
+    subtitle: addon_client::Subtitle,
+}
+
+/// Subtitle files for a title: the chosen stream's own, then every
+/// subtitle addon's.
+#[tauri::command]
+pub async fn subtitles(
+    state: State<'_, AppState>,
+    kind: String,
+    id: String,
+    from_stream: Vec<StreamSubtitle>,
+) -> CmdResult<Vec<SubtitleSource>> {
+    let from_stream = from_stream
+        .into_iter()
+        .take(50)
+        .map(|s| (s.addon_name, s.subtitle))
+        .collect();
+    state
+        .core()?
+        .subtitles(&kind, &id, from_stream)
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn subtitle_prefs(state: State<'_, AppState>) -> CmdResult<SubtitlePrefs> {
+    state.core()?.subtitle_prefs().map_err(err)
+}
+
+/// Save subtitle settings and apply them to the player straight away.
+#[tauri::command]
+pub fn set_subtitle_prefs(state: State<'_, AppState>, prefs: SubtitlePrefs) -> CmdResult<()> {
+    state.core()?.set_subtitle_prefs(prefs.clone()).map_err(err)?;
+    if let Ok(player) = state.player() {
+        crate::apply_subtitle_prefs(player, &prefs);
+    }
+    Ok(())
 }
 
 // ---------- Artwork ----------

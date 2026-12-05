@@ -84,7 +84,32 @@ export interface StreamItem {
   playable: boolean;
   stream: {
     behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
+    subtitles?: AddonSubtitle[];
   };
+}
+
+/** A subtitle file as an addon lists it. */
+export interface AddonSubtitle {
+  id?: string | null;
+  url: string;
+  lang: string;
+}
+
+/** Mirrors `marquee_core::SubtitleSource`. */
+export interface SubtitleSource {
+  url: string;
+  lang: string;
+  addonName: string;
+}
+
+/** Mirrors `marquee_core::SubtitlePrefs`. */
+export interface SubtitlePrefs {
+  autoSubtitles: boolean;
+  language: string | null;
+  audioLanguage: string | null;
+  scale: number;
+  background: boolean;
+  position: number;
 }
 
 export interface StreamGroup {
@@ -215,6 +240,12 @@ export const api = {
   play: (url: string, item: PlayContext, headers: Record<string, string> = {}, fromStart = false) =>
     invoke<{ resumedAt: number | null }>("player_play", { req: { url, item, headers, fromStart } }),
 
+  subtitles: (kind: string, id: string, fromStream: (AddonSubtitle & { addonName: string })[]) =>
+    invoke<SubtitleSource[]>("subtitles", { kind, id, fromStream }),
+  addSubtitle: (url: string, label: string, lang: string, select: boolean) =>
+    invoke<void>("player_add_subtitle", { url, label, lang, select }),
+  subtitlePrefs: () => invoke<SubtitlePrefs>("subtitle_prefs"),
+  setSubtitlePrefs: (prefs: SubtitlePrefs) => invoke<void>("set_subtitle_prefs", { prefs }),
   skipSegments: (query: SkipQuery | null) => invoke<Segment[]>("skip_segments", { query }),
   skipPrefs: () => invoke<SkipPrefs>("skip_prefs"),
   setSkipPrefs: (prefs: SkipPrefs) => invoke<void>("set_skip_prefs", { prefs }),

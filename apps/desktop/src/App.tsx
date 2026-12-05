@@ -5,9 +5,10 @@ import { PlayerView } from "./components/PlayerView";
 import { SourcePicker } from "./components/SourcePicker";
 import { SkipButton } from "./components/SkipButton";
 import { UpNextCard } from "./components/UpNextCard";
-import type { PlayContext, Progress } from "./lib/api";
+import type { AddonSubtitle, PlayContext, Progress } from "./lib/api";
 import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
+import { useSubtitles } from "./lib/subtitles";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
@@ -37,6 +38,7 @@ export default function App() {
   const [nowPlaying, setNowPlaying] = useState<NowPlaying | null>(null);
   const [info, setInfo] = useState<SpikeInfo | null>(null);
   const [showHud, setShowHud] = useState(false);
+  const [tracksOpen, setTracksOpen] = useState(false);
   const [blurStress, setBlurStress] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -91,7 +93,11 @@ export default function App() {
     });
   };
 
-  const startedPlaying = (title: string, resumedAt: number | null, source: { bingeGroup: string | null; addonUrl: string }) => {
+  const startedPlaying = (
+    title: string,
+    resumedAt: number | null,
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[] },
+  ) => {
     if (picking) {
       setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
     }
@@ -116,6 +122,7 @@ export default function App() {
 
   const exitPlayer = useCallback(() => {
     player.stop().catch(() => {});
+    setTracksOpen(false);
     setPlaying(null);
     setNowPlaying(null);
     setRefreshKey((k) => k + 1);
@@ -125,6 +132,12 @@ export default function App() {
     fileKey: playing === null ? null : (nowPlaying?.context.videoId ?? `lab:${playing}`),
     nowPlaying,
     state,
+  });
+
+  const subs = useSubtitles({
+    nowPlaying,
+    state,
+    fileKey: playing === null ? null : (nowPlaying?.context.videoId ?? `lab:${playing}`),
   });
 
   const upNext = useUpNext({
@@ -184,7 +197,12 @@ export default function App() {
         b: () => setBlurStress((v) => !v),
         ".": () => player.command("frame-step"),
         s: () => skipCtl.skip(),
-        Escape: exitPlayer,
+        c: () => {
+          subs.toggle().then(say);
+        },
+        z: () => say(subs.nudgeDelay(-0.1)),
+        x: () => say(subs.nudgeDelay(0.1)),
+        Escape: () => (tracksOpen ? setTracksOpen(false) : exitPlayer()),
       };
       const act = actions[e.key];
       if (act) {
@@ -194,7 +212,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl]);
+  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl, subs, say, tracksOpen]);
 
   if (playing !== null) {
     return (
@@ -205,6 +223,9 @@ export default function App() {
           state={state}
           showHud={showHud}
           blurStress={blurStress}
+          subs={subs}
+          tracksOpen={tracksOpen}
+          onTracks={setTracksOpen}
           onToggleHud={() => setShowHud((v) => !v)}
           onExit={exitPlayer}
         />

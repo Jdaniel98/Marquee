@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::quality::{DropMonitor, Quality};
 use crate::safety;
+use crate::tracks::{self, SubtitleStyle, Track, TrackPrefs};
 
 /// Where the picture goes. See the crate docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +108,10 @@ pub struct PlayerState {
     /// Transfer function, such as `pq` (HDR10) or `hlg`. `None` or `bt.1886` is SDR.
     pub gamma: Option<String>,
     pub primaries: Option<String>,
+    /// Audio and subtitle tracks of the current file.
+    pub tracks: Vec<Track>,
+    /// Subtitle delay in seconds; positive shows them later.
+    pub sub_delay: Option<f64>,
     pub error: Option<String>,
 }
 
@@ -134,6 +139,11 @@ const OBSERVED: &[(&str, Format)] = &[
     ("estimated-vf-fps", Format::Double),
     ("frame-drop-count", Format::Int64),
     ("decoder-frame-drop-count", Format::Int64),
+    // These three only trigger a re-read of the track list.
+    ("track-list/count", Format::Int64),
+    ("sid", Format::String),
+    ("aid", Format::String),
+    ("sub-delay", Format::Double),
     ("hwdec-current", Format::String),
     ("video-codec", Format::String),
     ("video-params/gamma", Format::String),
@@ -174,6 +184,24 @@ impl Player {
                 ("demuxer-max-bytes", "512MiB"),
                 ("demuxer-max-back-bytes", "128MiB"),
                 ("network-timeout", "20"),
+                // Captions: larger and softer than mpv's defaults, closer
+                // to what TV apps show. Styled (ASS) subtitles keep their look.
+                (
+                    "sub-font",
+                    if cfg!(target_os = "macos") {
+                        "Helvetica Neue"
+                    } else {
+                        "sans-serif"
+                    },
+                ),
+                ("sub-font-size", "46"),
+                ("sub-bold", "no"),
+                ("sub-border-size", "2.2"),
+                ("sub-shadow-offset", "1.4"),
+                ("sub-shadow-color", "#99000000"),
+                ("sub-blur", "0.2"),
+                ("sub-margin-y", "44"),
+                ("sub-spacing", "0.2"),
             ] {
                 init.set_option(k, v)?;
             }
@@ -352,6 +380,41 @@ impl Player {
             })
             .collect()
     }
+
+    /// Add a subtitle file from an addon. It shows in the track list, and
+    /// is selected straight away when `select` is set. mpv downloads it,
+    /// so the URL goes through [`safety::check_source`] like a video does.
+    pub fn add_subtitle(&self, url: &str, label: &str, lang: &str, select: bool) -> Result<()> {
+        let url = safety::check_source(url)?;
+        let label = tracks::clean_label(label);
+        let lang = tracks::clean_label(lang);
+        let flag = if select { "select" } else { "auto" };
+        self.mpv.command("sub-add", &[&url, flag, &label, &lang])?;
+        Ok(())
+    }
+
+    /// Change how captions look. Applies to the current file and later ones.
+    pub fn set_subtitle_style(&self, style: &SubtitleStyle) {
+        for (k, v) in style.options() {
+            if let Err(e) = self.mpv.set_property(k, v.as_str()) {
+                // Older mpv lacks `background-box`; the per-line box is close.
+                if k == "sub-border-style" && v == "background-box" {
+                    let _ = self.mpv.set_property(k, "opaque-box");
+                } else {
+                    tracing::warn!(option = k, error = %e, "couldn't apply subtitle style");
+                }
+            }
+        }
+    }
+
+    /// Which audio and subtitle tracks start selected in later files.
+    pub fn set_track_prefs(&self, prefs: &TrackPrefs) {
+        for (k, v) in prefs.options() {
+            if let Err(e) = self.mpv.set_property(k, v.as_str()) {
+                tracing::warn!(option = k, error = %e, "couldn't apply track preference");
+            }
+        }
+    }
 }
 
 fn spawn_event_thread(
@@ -377,6 +440,7 @@ fn spawn_event_thread(
                 // Wake at least every 250 ms so render_fps stays current.
                 let event = client.wait_event(0.25);
                 let mut changed_discrete = false;
+                let mut refresh_tracks = false;
                 {
                     let mut s = state.lock().unwrap();
                     match event {
@@ -395,6 +459,9 @@ fn spawn_event_thread(
                             s.loaded = false;
                         }
                         Some(Ok(Event::PropertyChange { name, change, .. })) => {
+                            if matches!(name, "track-list/count" | "sid" | "aid") {
+                                refresh_tracks = true;
+                            }
                             apply(&mut s, name, change);
                         }
                         Some(Ok(_)) | None => {}
@@ -431,6 +498,15 @@ fn spawn_event_thread(
                         st.decoder_dropped_frames = None;
                     }
                     if a != b {
+                        changed_discrete = true;
+                    }
+                }
+                if refresh_tracks {
+                    // Read outside the state lock: it's a few dozen property reads.
+                    let list = tracks::read(&client);
+                    let mut s = state.lock().unwrap();
+                    if s.tracks != list {
+                        s.tracks = list;
                         changed_discrete = true;
                     }
                 }
@@ -478,6 +554,7 @@ fn apply(s: &mut PlayerState, name: &str, change: PropertyData<'_>) {
         "estimated-vf-fps" => s.video_fps = f(&change),
         "frame-drop-count" => s.dropped_frames = i(&change),
         "decoder-frame-drop-count" => s.decoder_dropped_frames = i(&change),
+        "sub-delay" => s.sub_delay = f(&change),
         "hwdec-current" => s.hwdec = st(&change),
         "video-codec" => s.video_codec = st(&change),
         "video-params/gamma" => s.gamma = st(&change),

@@ -97,6 +97,20 @@ impl AppState {
     }
 }
 
+/// Hands the stored subtitle settings to the player.
+pub(crate) fn apply_subtitle_prefs(player: &Player, prefs: &marquee_core::SubtitlePrefs) {
+    player.set_subtitle_style(&mpv_host::SubtitleStyle {
+        scale: prefs.scale,
+        background: prefs.background,
+        position: prefs.position,
+    });
+    player.set_track_prefs(&mpv_host::TrackPrefs {
+        auto_subtitles: prefs.auto_subtitles,
+        subtitle_lang: prefs.language.clone(),
+        audio_lang: prefs.audio_language.clone(),
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tracing_subscriber::fmt()
@@ -169,6 +183,10 @@ pub fn run() {
             commands::skip_segments,
             commands::skip_prefs,
             commands::set_skip_prefs,
+            commands::player_add_subtitle,
+            commands::subtitles,
+            commands::subtitle_prefs,
+            commands::set_subtitle_prefs,
             commands::episode_art,
             commands::tmdb_status,
             commands::tmdb_set_key,

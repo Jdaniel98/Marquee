@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, episodeLabel, type PlayContext, type UpNext } from "./api";
+import { api, episodeLabel, type AddonSubtitle, type PlayContext, type UpNext } from "./api";
 import type { PlayerState } from "./player";
 
 /** What's playing, as far as autoplay needs to know. */
@@ -9,6 +9,8 @@ export interface NowPlaying {
   heading: string;
   bingeGroup: string | null;
   addonUrl: string | null;
+  /** Subtitle files the chosen stream carries itself. */
+  streamSubtitles?: AddonSubtitle[];
 }
 
 /** Look up the next episode this long before the end. */
@@ -122,7 +124,14 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
         await api.play(item.kind.url, context, item.stream.behaviorHints?.proxyHeaders?.request ?? {});
         streak.current = auto ? streak.current + 1 : 0;
         setStreakSnapshot(streak.current);
-        onAdvance({ kind: nowPlaying.kind, context, heading, bingeGroup: item.bingeGroup, addonUrl: next.stream.addonUrl });
+        onAdvance({
+          kind: nowPlaying.kind,
+          context,
+          heading,
+          bingeGroup: item.bingeGroup,
+          addonUrl: next.stream.addonUrl,
+          streamSubtitles: item.stream.subtitles ?? [],
+        });
       } catch (e) {
         advancing.current = false;
         onError(String(e));

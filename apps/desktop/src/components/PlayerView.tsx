@@ -1,20 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { formatTime, mbps, player, tooSlow, type PlayerState } from "../lib/player";
-import { Back10, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
+import type { Subtitles } from "../lib/subtitles";
+import { Back10, Captions, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
+import { TracksPanel } from "./TracksPanel";
 
 interface Props {
   title: string;
   state: PlayerState;
   showHud: boolean;
   blurStress: boolean;
+  subs: Subtitles;
+  tracksOpen: boolean;
+  onTracks: (open: boolean) => void;
   onToggleHud: () => void;
   onExit: () => void;
 }
 
 const IDLE_MS = 2500;
 
-export function PlayerView({ title, state, showHud, blurStress, onToggleHud, onExit }: Props) {
+export function PlayerView({ title, state, showHud, blurStress, subs, tracksOpen, onTracks, onToggleHud, onExit }: Props) {
   const [chrome, setChrome] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -36,7 +41,7 @@ export function PlayerView({ title, state, showHud, blurStress, onToggleHud, onE
     };
   }, []);
 
-  const visible = chrome || state.paused || !state.loaded || !!state.error;
+  const visible = chrome || tracksOpen || state.paused || !state.loaded || !!state.error;
   const dur = state.duration ?? 0;
   const pos = scrub ?? state.position ?? 0;
   const pct = dur > 0 ? (pos / dur) * 100 : 0;
@@ -159,12 +164,21 @@ export function PlayerView({ title, state, showHud, blurStress, onToggleHud, onE
                 <option key={s} value={String(s)}>{s}×</option>
               ))}
             </select>
+            <button
+              className={`icon-btn ${tracksOpen ? "on" : ""}`}
+              onClick={() => onTracks(!tracksOpen)}
+              aria-label="Subtitles and audio"
+              title="Subtitles and audio (C toggles subtitles)"
+            >
+              <Captions on={!!subs.activeTrack} />
+            </button>
             <button className="icon-btn" onClick={toggleFullscreen} aria-label="Full screen">
               <Expand />
             </button>
           </div>
         </div>
       </footer>
+      {tracksOpen && <TracksPanel subs={subs} onClose={() => onTracks(false)} />}
     </div>
   );
 }

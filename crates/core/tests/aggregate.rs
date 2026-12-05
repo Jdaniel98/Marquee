@@ -467,3 +467,68 @@ async fn skip_segments_from_chapters_and_databases() {
     c.set_skip_prefs(prefs).unwrap();
     assert!(c.skip_prefs().unwrap().intro);
 }
+
+#[tokio::test]
+async fn subtitles_from_stream_and_addons_in_order() {
+    let c = core();
+    let subs_addon = |name: &'static str, body: serde_json::Value| async move {
+        let s = MockServer::start().await;
+        json(
+            &s,
+            "/manifest.json",
+            serde_json::json!({
+                "id": name, "version": "1", "name": name,
+                "types": ["movie"], "idPrefixes": ["tt"], "resources": ["subtitles"]
+            }),
+        )
+        .await;
+        json(&s, "/subtitles/movie/tt1.json", body).await;
+        s
+    };
+    let first = subs_addon(
+        "First",
+        serde_json::json!({"subtitles": [
+            {"id": "1", "url": "https://subs.test/en.srt", "lang": "eng"},
+            {"id": "2", "url": "file:///etc/passwd", "lang": "eng"},
+            {"id": "3", "url": "https://subs.test/stream.srt", "lang": "eng"}
+        ]}),
+    )
+    .await;
+    let second = subs_addon(
+        "Second",
+        serde_json::json!({"subtitles": [{"url": "https://subs.test/fr.srt", "lang": "fre"}]}),
+    )
+    .await;
+    // Installed second, so listed after First regardless of who answers first.
+    c.install_addon(&first.uri()).await.unwrap();
+    c.install_addon(&second.uri()).await.unwrap();
+    // Asked for a title neither has: a 404 is just "none".
+    assert!(c.subtitles("movie", "tt9", vec![]).await.unwrap().is_empty());
+
+    let from_stream = vec![(
+        "Stream".to_owned(),
+        serde_json::from_value(serde_json::json!({"url": "https://subs.test/stream.srt", "lang": "eng"}))
+            .unwrap(),
+    )];
+    let subs = c.subtitles("movie", "tt1", from_stream).await.unwrap();
+    let got: Vec<_> = subs
+        .iter()
+        .map(|s| (s.addon_name.as_str(), s.url.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("Stream", "https://subs.test/stream.srt"),
+            ("First", "https://subs.test/en.srt"),
+            ("Second", "https://subs.test/fr.srt"),
+        ],
+        "stream subtitles first, duplicates and non-http links dropped"
+    );
+
+    let mut prefs = c.subtitle_prefs().unwrap();
+    assert_eq!(prefs.language.as_deref(), Some("en"));
+    prefs.auto_subtitles = true;
+    prefs.scale = 1.25;
+    c.set_subtitle_prefs(prefs.clone()).unwrap();
+    assert_eq!(c.subtitle_prefs().unwrap(), prefs);
+}

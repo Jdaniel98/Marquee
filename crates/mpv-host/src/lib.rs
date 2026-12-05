@@ -17,6 +17,7 @@ mod error;
 mod player;
 mod quality;
 pub mod safety;
+mod tracks;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -24,3 +25,4 @@ pub mod macos;
 pub use error::{Error, Result};
 pub use player::{LoadOptions, Player, PlayerOptions, PlayerState, PropValue, RenderMode};
 pub use quality::{DropMonitor, Quality};
+pub use tracks::{SubtitleStyle, Track, TrackKind, TrackPrefs};

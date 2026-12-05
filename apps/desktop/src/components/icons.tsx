@@ -152,3 +152,15 @@ export const Pencil = (p: P) => (
     <path d="M15.5 5.5l3 3L9 18H6v-3z" />
   </svg>
 );
+export const Captions = (p: P & { on?: boolean }) => {
+  const { on, ...rest } = p;
+  return (
+    <svg {...base(rest)}>
+      <rect x="3" y="5.5" width="18" height="13" rx="3" fill={on ? "currentColor" : "none"} />
+      <path
+        d="M10.2 10.4a2.2 2.2 0 1 0 0 3.2M16.7 10.4a2.2 2.2 0 1 0 0 3.2"
+        stroke={on ? "var(--caption-ink, #000)" : "currentColor"}
+      />
+    </svg>
+  );
+};

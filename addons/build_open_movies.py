@@ -84,6 +84,40 @@ EPISODES = [
 ]
 
 
+RAW = "https://raw.githubusercontent.com/Jdaniel98/Marquee/main/addons/open-movies"
+
+# Our own test captions (not the films' dialogue): one line every 20
+# seconds with its timestamp, so it's easy to see they're in sync and
+# that delay, size and background settings work.
+CAPTION_TEXT = {
+    "en": ("Marquee test caption", "Press Z or X to shift me by a tenth of a second."),
+    "fr": ("Sous-titre de test Marquee", "Appuyez sur Z ou X pour me décaler d'un dixième de seconde."),
+}
+
+
+def srt(lang, minutes):
+    title, hint = CAPTION_TEXT[lang]
+    ts = lambda t: f"{t // 3600:02}:{t % 3600 // 60:02}:{t % 60:02},000"
+    cues = []
+    for n, start in enumerate(range(0, minutes * 60, 20), start=1):
+        body = f"{title} {n} · {start // 60}:{start % 60:02}"
+        if n % 3 == 0:
+            body += f"\n<i>{hint}</i>"
+        cues.append(f"{n}\n{ts(start)} --> {ts(start + 6)}\n{body}\n")
+    return "\n".join(cues)
+
+
+def write_subtitles(kind, vid, minutes):
+    files = []
+    for lang, code in (("en", "eng"), ("fr", "fre")):
+        rel = f"subs/{vid}.{lang}.srt"
+        path = OUT / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(srt(lang, minutes))
+        files.append({"id": f"{vid}-{lang}", "url": f"{RAW}/{rel}", "lang": code})
+    write(f"subtitles/{kind}/{vid}.json", {"subtitles": files})
+
+
 def write(rel, data):
     path = OUT / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,6 +135,7 @@ def main():
             "catalog",
             {"name": "meta", "types": ["movie", "series"], "idPrefixes": ["mq"]},
             {"name": "stream", "types": ["movie", "series"], "idPrefixes": ["tt", "mq"]},
+            {"name": "subtitles", "types": ["movie", "series"], "idPrefixes": ["tt2285752", "mqblender"]},
         ],
         "catalogs": [
             {"type": "movie", "id": "open", "name": "Open Movies"},
@@ -116,6 +151,7 @@ def main():
     ]})
     for imdb, (_, _, streams) in MOVIES.items():
         write(f"stream/movie/{imdb}.json", {"streams": streams})
+    write_subtitles("movie", "tt2285752", 13)
 
     write("catalog/movie/clips.json", {"metas": [
         {"id": cid, "type": "movie", "name": name, "description": desc} for cid, name, desc, _, _ in CLIPS
@@ -135,6 +171,7 @@ def main():
         if high:
             streams.insert(0, stream(high, "1080p", "blender.org", group="openmovies-1080p"))
         write(f"stream/series/{vid}.json", {"streams": streams})
+        write_subtitles("series", vid, 15)
     meta = {
         "id": SERIES_ID, "type": "series", "name": "Blender Open Movies",
         "description": "The Blender Foundation's open movies as one series, for testing Up Next, autoplay and resume.",

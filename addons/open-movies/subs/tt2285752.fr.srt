@@ -1,0 +1,168 @@
+1
+00:00:00,000 --> 00:00:06,000
+Sous-titre de test Marquee 1 · 0:00
+
+2
+00:00:20,000 --> 00:00:26,000
+Sous-titre de test Marquee 2 · 0:20
+
+3
+00:00:40,000 --> 00:00:46,000
+Sous-titre de test Marquee 3 · 0:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+4
+00:01:00,000 --> 00:01:06,000
+Sous-titre de test Marquee 4 · 1:00
+
+5
+00:01:20,000 --> 00:01:26,000
+Sous-titre de test Marquee 5 · 1:20
+
+6
+00:01:40,000 --> 00:01:46,000
+Sous-titre de test Marquee 6 · 1:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+7
+00:02:00,000 --> 00:02:06,000
+Sous-titre de test Marquee 7 · 2:00
+
+8
+00:02:20,000 --> 00:02:26,000
+Sous-titre de test Marquee 8 · 2:20
+
+9
+00:02:40,000 --> 00:02:46,000
+Sous-titre de test Marquee 9 · 2:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+10
+00:03:00,000 --> 00:03:06,000
+Sous-titre de test Marquee 10 · 3:00
+
+11
+00:03:20,000 --> 00:03:26,000
+Sous-titre de test Marquee 11 · 3:20
+
+12
+00:03:40,000 --> 00:03:46,000
+Sous-titre de test Marquee 12 · 3:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+13
+00:04:00,000 --> 00:04:06,000
+Sous-titre de test Marquee 13 · 4:00
+
+14
+00:04:20,000 --> 00:04:26,000
+Sous-titre de test Marquee 14 · 4:20
+
+15
+00:04:40,000 --> 00:04:46,000
+Sous-titre de test Marquee 15 · 4:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+16
+00:05:00,000 --> 00:05:06,000
+Sous-titre de test Marquee 16 · 5:00
+
+17
+00:05:20,000 --> 00:05:26,000
+Sous-titre de test Marquee 17 · 5:20
+
+18
+00:05:40,000 --> 00:05:46,000
+Sous-titre de test Marquee 18 · 5:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+19
+00:06:00,000 --> 00:06:06,000
+Sous-titre de test Marquee 19 · 6:00
+
+20
+00:06:20,000 --> 00:06:26,000
+Sous-titre de test Marquee 20 · 6:20
+
+21
+00:06:40,000 --> 00:06:46,000
+Sous-titre de test Marquee 21 · 6:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+22
+00:07:00,000 --> 00:07:06,000
+Sous-titre de test Marquee 22 · 7:00
+
+23
+00:07:20,000 --> 00:07:26,000
+Sous-titre de test Marquee 23 · 7:20
+
+24
+00:07:40,000 --> 00:07:46,000
+Sous-titre de test Marquee 24 · 7:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+25
+00:08:00,000 --> 00:08:06,000
+Sous-titre de test Marquee 25 · 8:00
+
+26
+00:08:20,000 --> 00:08:26,000
+Sous-titre de test Marquee 26 · 8:20
+
+27
+00:08:40,000 --> 00:08:46,000
+Sous-titre de test Marquee 27 · 8:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+28
+00:09:00,000 --> 00:09:06,000
+Sous-titre de test Marquee 28 · 9:00
+
+29
+00:09:20,000 --> 00:09:26,000
+Sous-titre de test Marquee 29 · 9:20
+
+30
+00:09:40,000 --> 00:09:46,000
+Sous-titre de test Marquee 30 · 9:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+31
+00:10:00,000 --> 00:10:06,000
+Sous-titre de test Marquee 31 · 10:00
+
+32
+00:10:20,000 --> 00:10:26,000
+Sous-titre de test Marquee 32 · 10:20
+
+33
+00:10:40,000 --> 00:10:46,000
+Sous-titre de test Marquee 33 · 10:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+34
+00:11:00,000 --> 00:11:06,000
+Sous-titre de test Marquee 34 · 11:00
+
+35
+00:11:20,000 --> 00:11:26,000
+Sous-titre de test Marquee 35 · 11:20
+
+36
+00:11:40,000 --> 00:11:46,000
+Sous-titre de test Marquee 36 · 11:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>
+
+37
+00:12:00,000 --> 00:12:06,000
+Sous-titre de test Marquee 37 · 12:00
+
+38
+00:12:20,000 --> 00:12:26,000
+Sous-titre de test Marquee 38 · 12:20
+
+39
+00:12:40,000 --> 00:12:46,000
+Sous-titre de test Marquee 39 · 12:40
+<i>Appuyez sur Z ou X pour me décaler d'un dixième de seconde.</i>

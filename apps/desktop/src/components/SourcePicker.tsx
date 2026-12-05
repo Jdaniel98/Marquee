@@ -1,13 +1,17 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
-import { api, formatSize, type PlayContext, type StreamGroup, type StreamItem } from "../lib/api";
+import { api, formatSize, type AddonSubtitle, type PlayContext, type StreamGroup, type StreamItem } from "../lib/api";
 import { Close, Play } from "./icons";
 
 interface Props {
   kind: string;
   context: PlayContext;
   heading: string;
-  onPlaying: (title: string, resumedAt: number | null, source: { bingeGroup: string | null; addonUrl: string }) => void;
+  onPlaying: (
+    title: string,
+    resumedAt: number | null,
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[] },
+  ) => void;
   onClose: () => void;
 }
 
@@ -68,7 +72,7 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
     try {
       const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
       const { resumedAt } = await api.play(item.kind.url, context, headers);
-      onPlaying(heading, resumedAt, { bingeGroup: item.bingeGroup, addonUrl });
+      onPlaying(heading, resumedAt, { bingeGroup: item.bingeGroup, addonUrl, streamSubtitles: item.stream.subtitles ?? [] });
     } catch (e) {
       setError(String(e));
       setStarting(null);

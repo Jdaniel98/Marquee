@@ -29,7 +29,25 @@ export interface PlayerState {
   videoCodec: string | null;
   gamma: string | null;
   primaries: string | null;
+  tracks: Track[];
+  subDelay: number | null;
   error: string | null;
+}
+
+/** Mirrors `mpv_host::Track`: one audio or subtitle track of the file. */
+export interface Track {
+  id: number;
+  kind: "audio" | "sub" | null;
+  title: string | null;
+  lang: string | null;
+  codec: string | null;
+  default: boolean;
+  forced: boolean;
+  external: boolean;
+  selected: boolean;
+  source: string | null;
+  channels: number | null;
+  hearingImpaired: boolean;
 }
 
 export interface SpikeInfo {
@@ -77,6 +95,8 @@ export const EMPTY_STATE: PlayerState = {
   videoCodec: null,
   gamma: null,
   primaries: null,
+  tracks: [],
+  subDelay: null,
   error: null,
 };
 
