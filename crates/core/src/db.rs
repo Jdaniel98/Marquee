@@ -70,6 +70,14 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX playlist_items_by_title ON playlist_items (meta_id);
     ALTER TABLE progress ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;
     ",
+    // 3: ratings from MDBList, kept for a few days to spare the daily quota
+    "
+    CREATE TABLE ratings_cache (
+        key        TEXT PRIMARY KEY,
+        body       TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+    );
+    ",
 ];
 
 /// The local SQLite database. One connection behind a mutex: Marquee's

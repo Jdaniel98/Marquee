@@ -88,6 +88,16 @@ export interface StreamItem {
   };
 }
 
+/** Mirrors `marquee_core::Rating`: one score in the source's own scale. */
+export interface Rating {
+  source: "letterboxd" | "tomatoes" | "popcorn" | "imdb" | "metacritic";
+  value: number;
+  max: number;
+  votes: number | null;
+  url: string | null;
+  certified: boolean;
+}
+
 /** A subtitle file as an addon lists it. */
 export interface AddonSubtitle {
   id?: string | null;
@@ -251,6 +261,10 @@ export const api = {
   setSkipPrefs: (prefs: SkipPrefs) => invoke<void>("set_skip_prefs", { prefs }),
 
   episodeArt: (metaId: string, season: number) => invoke<EpisodeArt[] | null>("episode_art", { metaId, season }),
+  ratings: (kind: string, id: string) => invoke<Rating[] | null>("ratings", { kind, id }),
+  mdblistStatus: () => invoke<boolean>("mdblist_status"),
+  mdblistSetKey: (key: string) => invoke<void>("mdblist_set_key", { key }),
+  mdblistClearKey: () => invoke<void>("mdblist_clear_key"),
   tmdbStatus: () => invoke<boolean>("tmdb_status"),
   tmdbSetKey: (key: string) => invoke<void>("tmdb_set_key", { key }),
   tmdbClearKey: () => invoke<void>("tmdb_clear_key"),

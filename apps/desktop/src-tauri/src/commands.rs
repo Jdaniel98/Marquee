@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
 use marquee_core::{
-    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, Segment, SkipPrefs,
-    SkipQuery, StreamGroup, SubtitlePrefs, SubtitleSource, TitleRef, UpNext,
+    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, Rating, SavedTitle, Segment,
+    SkipPrefs, SkipQuery, StreamGroup, SubtitlePrefs, SubtitleSource, TitleRef, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -427,6 +427,32 @@ pub async fn tmdb_set_key(state: State<'_, AppState>, key: String) -> CmdResult<
 #[tauri::command]
 pub fn tmdb_clear_key(state: State<'_, AppState>) -> CmdResult<()> {
     state.core()?.tmdb_clear_key().map_err(err)
+}
+
+// ---------- Ratings ----------
+
+/// Letterboxd, Rotten Tomatoes, IMDb and Metacritic scores, when an
+/// MDBList key is set. `None` without one, so the UI keeps the addon's.
+#[tauri::command]
+pub async fn ratings(state: State<'_, AppState>, kind: String, id: String) -> CmdResult<Option<Vec<Rating>>> {
+    state.core()?.ratings(&kind, &id).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn mdblist_status(state: State<'_, AppState>) -> CmdResult<bool> {
+    state.core()?.mdblist_configured().map_err(err)
+}
+
+/// Checks the key with MDBList before saving it. The key never goes back
+/// to the webview.
+#[tauri::command]
+pub async fn mdblist_set_key(state: State<'_, AppState>, key: String) -> CmdResult<()> {
+    state.core()?.mdblist_set_key(&key).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn mdblist_clear_key(state: State<'_, AppState>) -> CmdResult<()> {
+    state.core()?.mdblist_clear_key().map_err(err)
 }
 
 // ---------- Addons ----------

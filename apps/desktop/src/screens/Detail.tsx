@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Play, Star } from "../components/icons";
+import { Play } from "../components/icons";
+import { RatingsRow } from "../components/RatingsRow";
 import { EpisodeCard } from "../components/EpisodeCard";
 import { SaveControls } from "../components/SaveControls";
 import { api, episodeLabel, titleRefFromMeta, type EpisodeArt, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
@@ -142,13 +143,7 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
             .filter(Boolean)
             .join("  ·  ")}
         </p>
-        {shown?.imdbRating && (
-          <p className="ratings">
-            <span className="rating">
-              <Star width={14} height={14} /> IMDb {shown.imdbRating}
-            </span>
-          </p>
-        )}
+        <RatingsRow kind={kind} id={id} fallbackImdb={shown?.imdbRating} />
         {shown?.description && <p className="hero-desc wide">{shown.description}</p>}
 
         <div className="actions" data-row>

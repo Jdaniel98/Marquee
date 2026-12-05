@@ -152,15 +152,30 @@ function SubtitleSettings() {
   );
 }
 
-/** TMDB key for full-resolution episode stills, runtimes and air dates. */
-function ArtworkSettings() {
+interface ServiceKeyProps {
+  title: string;
+  lede: string;
+  service: string;
+  placeholder: string;
+  connectedText: string;
+  status: () => Promise<boolean>;
+  setKey: (key: string) => Promise<void>;
+  clearKey: () => Promise<void>;
+}
+
+/**
+ * A free API key for an outside service. The key is checked by the core
+ * before it's saved, and never comes back to the webview.
+ */
+function ServiceKeySettings({ title, lede, service, placeholder, connectedText, status, setKey, clearKey }: ServiceKeyProps) {
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [key, setKey] = useState("");
+  const [key, setKeyText] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
   useEffect(() => {
-    api.tmdbStatus().then(setConfigured).catch(() => setConfigured(false));
+    status().then(setConfigured).catch(() => setConfigured(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async (e: FormEvent) => {
@@ -168,10 +183,10 @@ function ArtworkSettings() {
     setBusy(true);
     setMessage(null);
     try {
-      await api.tmdbSetKey(key);
-      setKey("");
+      await setKey(key);
+      setKeyText("");
       setConfigured(true);
-      setMessage({ text: "Connected. Episode stills will load on details pages.", error: false });
+      setMessage({ text: connectedText, error: false });
     } catch (err) {
       setMessage({ text: String(err), error: true });
     } finally {
@@ -181,22 +196,21 @@ function ArtworkSettings() {
 
   return (
     <section className="settings-section">
-      <h2>Episode artwork</h2>
-      <p className="page-lede left">
-        Full-resolution episode stills, runtimes and air dates come from TMDB. Create a free account at themoviedb.org, then
-        copy the API key or API read access token from Settings › API.
-      </p>
+      <h2>{title}</h2>
+      <p className="page-lede left">{lede}</p>
       {configured ? (
         <div className="row-actions">
           <span className="connected">
-            <span className="dot ok" /> TMDB connected
+            <span className="dot ok" /> {service} connected
           </span>
           <button
             className="btn"
             onClick={() =>
-              api
-                .tmdbClearKey()
-                .then(() => setConfigured(false))
+              clearKey()
+                .then(() => {
+                  setConfigured(false);
+                  setMessage(null);
+                })
                 .catch((e) => setMessage({ text: String(e), error: true }))
             }
           >
@@ -208,11 +222,11 @@ function ArtworkSettings() {
           <input
             type="password"
             value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="TMDB API key or read access token"
+            onChange={(e) => setKeyText(e.target.value)}
+            placeholder={placeholder}
             autoComplete="off"
             spellCheck={false}
-            aria-label="TMDB API key"
+            aria-label={`${service} API key`}
           />
           <button type="submit" className="btn primary" disabled={!key.trim() || busy}>
             {busy ? "Checking…" : "Connect"}
@@ -221,6 +235,38 @@ function ArtworkSettings() {
       )}
       {message && <p className={message.error ? "sheet-error" : "ok-note"}>{message.text}</p>}
     </section>
+  );
+}
+
+/** Letterboxd, Rotten Tomatoes, IMDb and Metacritic scores, through MDBList. */
+function RatingsSettings() {
+  return (
+    <ServiceKeySettings
+      title="Ratings"
+      lede="Letterboxd, Rotten Tomatoes, IMDb and Metacritic scores on details pages come from MDBList, which gathers them in one place. Sign in at mdblist.com (a Trakt account works), then copy your key from Preferences › API Access. The free key allows 1,000 lookups a day, and Marquee keeps scores for a few days so browsing doesn't use them up."
+      service="MDBList"
+      placeholder="MDBList API key"
+      connectedText="Connected. Ratings will show on details pages."
+      status={api.mdblistStatus}
+      setKey={api.mdblistSetKey}
+      clearKey={api.mdblistClearKey}
+    />
+  );
+}
+
+/** TMDB key for full-resolution episode stills, runtimes and air dates. */
+function ArtworkSettings() {
+  return (
+    <ServiceKeySettings
+      title="Episode artwork"
+      lede="Full-resolution episode stills, runtimes and air dates come from TMDB. Create a free account at themoviedb.org, then copy the API key or API read access token from Settings › API."
+      service="TMDB"
+      placeholder="TMDB API key or read access token"
+      connectedText="Connected. Episode stills will load on details pages."
+      status={api.tmdbStatus}
+      setKey={api.tmdbSetKey}
+      clearKey={api.tmdbClearKey}
+    />
   );
 }
 
@@ -347,6 +393,7 @@ export function Addons({ onChanged }: { onChanged: () => void }) {
 
       <PlaybackSettings />
       <SubtitleSettings />
+      <RatingsSettings />
       <ArtworkSettings />
     </main>
   );

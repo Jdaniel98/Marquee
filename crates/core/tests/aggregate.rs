@@ -532,3 +532,59 @@ async fn subtitles_from_stream_and_addons_in_order() {
     c.set_subtitle_prefs(prefs.clone()).unwrap();
     assert_eq!(c.subtitle_prefs().unwrap(), prefs);
 }
+
+#[tokio::test]
+async fn ratings_from_mdblist_are_cached() {
+    let mdb = MockServer::start().await;
+    let body = serde_json::json!({
+        "ratings": [
+            {"source": "letterboxd", "value": 4.3, "score": 86},
+            {"source": "tomatoes", "value": 96},
+            {"source": "imdb", "value": 9.5, "votes": 2400000}
+        ]
+    });
+    // Key check, then one lookup for the show; the second ask is cached.
+    Mock::given(path("/imdb/movie/tt0111161"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ratings": []})))
+        .expect(1)
+        .mount(&mdb)
+        .await;
+    Mock::given(path("/imdb/show/tt0903747"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&mdb)
+        .await;
+    Mock::given(path("/imdb/movie/tt0000001"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .set_body_json(serde_json::json!({"error": "Daily API limit exceeded!"})),
+        )
+        .mount(&mdb)
+        .await;
+
+    let c = Core::in_memory_with(
+        ClientConfig::default(),
+        marquee_core::Services {
+            mdblist_api: mdb.uri(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // No key yet: nothing, and no request.
+    assert_eq!(c.ratings("series", "tt0903747").await.unwrap(), None);
+    assert!(c.mdblist_set_key("bad key!").await.is_err());
+    c.mdblist_set_key("abcdefghijklmnopqrstuvwxy").await.unwrap();
+    assert!(c.mdblist_configured().unwrap());
+
+    for _ in 0..2 {
+        // An episode id rates its show.
+        let r = c.ratings("series", "tt0903747:1:2").await.unwrap().unwrap();
+        let sources: Vec<_> = r.iter().map(|r| r.source).collect();
+        use marquee_core::RatingSource::*;
+        assert_eq!(sources, vec![Letterboxd, Tomatoes, Imdb]);
+        assert_eq!(r[0].value, 4.3);
+    }
+    assert_eq!(c.ratings("series", "mqblender").await.unwrap(), None);
+    let err = c.ratings("movie", "tt0000001").await.unwrap_err().to_string();
+    assert!(err.contains("daily limit"), "{err}");
+}

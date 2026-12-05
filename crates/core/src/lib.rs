@@ -13,6 +13,7 @@ mod error;
 mod library;
 mod next;
 mod quality;
+mod ratings;
 mod skip;
 mod store;
 mod subtitles;
@@ -31,6 +32,7 @@ pub use error::{Error, Result};
 pub use library::{Memberships, Playlist, SavedTitle, TitleRef};
 pub use next::{UpNext, UpNextStream, next_video};
 pub use quality::Quality;
+pub use ratings::{Rating, RatingSource};
 pub use skip::{Segment, SegmentKind, SegmentSource, SkipPrefs, SkipQuery, segments_from_chapters};
 pub use store::{InstalledAddon, Progress, ProgressUpdate};
 pub use subtitles::{SubtitlePrefs, SubtitleSource};
@@ -62,6 +64,7 @@ pub struct Services {
     pub tmdb_api: String,
     pub theintrodb_api: String,
     pub introdb_api: String,
+    pub mdblist_api: String,
 }
 
 impl Default for Services {
@@ -70,6 +73,7 @@ impl Default for Services {
             tmdb_api: tmdb::DEFAULT_API.to_owned(),
             theintrodb_api: skip::THEINTRODB_API.to_owned(),
             introdb_api: skip::INTRODB_API.to_owned(),
+            mdblist_api: ratings::DEFAULT_API.to_owned(),
         }
     }
 }
