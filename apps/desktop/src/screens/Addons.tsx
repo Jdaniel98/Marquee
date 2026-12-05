@@ -10,6 +10,78 @@ function resourceNames(a: InstalledAddon): string[] {
     .filter(Boolean);
 }
 
+/** TMDB key for full-resolution episode stills, runtimes and air dates. */
+function ArtworkSettings() {
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+
+  useEffect(() => {
+    api.tmdbStatus().then(setConfigured).catch(() => setConfigured(false));
+  }, []);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api.tmdbSetKey(key);
+      setKey("");
+      setConfigured(true);
+      setMessage({ text: "Connected. Episode stills will load on details pages.", error: false });
+    } catch (err) {
+      setMessage({ text: String(err), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="settings-section">
+      <h2>Episode artwork</h2>
+      <p className="page-lede left">
+        Full-resolution episode stills, runtimes and air dates come from TMDB. Create a free account at themoviedb.org, then
+        copy the API key or API read access token from Settings › API.
+      </p>
+      {configured ? (
+        <div className="row-actions">
+          <span className="connected">
+            <span className="dot ok" /> TMDB connected
+          </span>
+          <button
+            className="btn"
+            onClick={() =>
+              api
+                .tmdbClearKey()
+                .then(() => setConfigured(false))
+                .catch((e) => setMessage({ text: String(e), error: true }))
+            }
+          >
+            Remove key
+          </button>
+        </div>
+      ) : (
+        <form className="source-bar" onSubmit={save}>
+          <input
+            type="password"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder="TMDB API key or read access token"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="TMDB API key"
+          />
+          <button type="submit" className="btn primary" disabled={!key.trim() || busy}>
+            {busy ? "Checking…" : "Connect"}
+          </button>
+        </form>
+      )}
+      {message && <p className={message.error ? "sheet-error" : "ok-note"}>{message.text}</p>}
+    </section>
+  );
+}
+
 export function Addons({ onChanged }: { onChanged: () => void }) {
   const [addons, setAddons] = useState<InstalledAddon[] | null>(null);
   const [url, setUrl] = useState("");
@@ -130,6 +202,8 @@ export function Addons({ onChanged }: { onChanged: () => void }) {
         ))}
       </ul>
       {addons?.length === 0 && <p className="muted">No addons installed.</p>}
+
+      <ArtworkSettings />
     </main>
   );
 }

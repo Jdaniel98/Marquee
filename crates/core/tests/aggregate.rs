@@ -261,3 +261,77 @@ async fn up_next_keeps_the_same_source() {
         .count();
     assert_eq!(meta_calls, 1);
 }
+
+#[tokio::test]
+async fn episode_art_from_tmdb() {
+    use wiremock::matchers::{header, query_param};
+    let tmdb = MockServer::start().await;
+    Mock::given(path("/configuration"))
+        .and(query_param("api_key", "0123456789abcdef0123456789abcdef"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .mount(&tmdb)
+        .await;
+    Mock::given(path("/configuration"))
+        .and(header("authorization", "Bearer bad-key-0123456789"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&tmdb)
+        .await;
+    Mock::given(path("/find/tt0903747"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"tv_results": [{"id": 1396}]})),
+        )
+        .mount(&tmdb)
+        .await;
+    Mock::given(path("/tv/1396/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"episodes": [
+            {"episode_number": 1, "still_path": "/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg", "runtime": 58, "air_date": "2008-01-20"},
+            {"episode_number": 2, "still_path": null, "runtime": 0, "air_date": ""},
+            {"episode_number": 3, "still_path": "https://evil.test/x.jpg"}
+        ]})))
+        .expect(1)
+        .mount(&tmdb)
+        .await;
+
+    let c = Core::in_memory_with_tmdb(ClientConfig::default(), &tmdb.uri()).unwrap();
+    assert!(!c.tmdb_configured().unwrap());
+    assert!(
+        c.episode_art("tt0903747", 1).await.unwrap().is_none(),
+        "no key, no lookup"
+    );
+
+    assert!(c.tmdb_set_key("short").await.is_err());
+    assert!(
+        c.tmdb_set_key("bad-key-0123456789-but-long-enough-to-be-a-bearer-token-x")
+            .await
+            .is_err()
+    );
+    c.tmdb_set_key("0123456789abcdef0123456789abcdef").await.unwrap();
+    assert!(c.tmdb_configured().unwrap());
+
+    let art = c.episode_art("tt0903747", 1).await.unwrap().unwrap();
+    assert_eq!(art.len(), 3);
+    assert_eq!(
+        art[0].still.as_deref(),
+        Some("https://image.tmdb.org/t/p/original/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg")
+    );
+    assert_eq!(art[0].runtime, Some(58));
+    assert_eq!(
+        (
+            art[1].still.as_deref(),
+            art[1].runtime,
+            art[1].air_date.as_deref()
+        ),
+        (None, None, None)
+    );
+    assert!(art[2].still.is_none(), "absolute URLs from TMDB are refused");
+
+    // Cached: the season endpoint is hit once (checked by `expect(1)`).
+    c.episode_art("tt0903747", 1).await.unwrap();
+    assert!(
+        c.episode_art("kitsu:1", 1).await.unwrap().is_none(),
+        "non-IMDb ids are skipped"
+    );
+
+    c.tmdb_clear_key().unwrap();
+    assert!(!c.tmdb_configured().unwrap());
+}

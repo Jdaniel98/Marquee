@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Play, Star } from "../components/icons";
+import { EpisodeCard } from "../components/EpisodeCard";
 import { SaveControls } from "../components/SaveControls";
-import { api, episodeLabel, titleRefFromMeta, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
+import { api, episodeLabel, titleRefFromMeta, type EpisodeArt, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
 import { formatTime, type MetaPreview } from "../lib/player";
 
 interface Props {
@@ -75,9 +76,30 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
   }, [seasons, latest, season]);
 
   const byVideo = useMemo(() => new Map(progress.map((p) => [p.videoId, p])), [progress]);
+
+  // Full-resolution stills, runtimes and air dates for the season on screen.
+  const [art, setArt] = useState<Map<number, EpisodeArt>>(new Map());
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.tmdbStatus().then(setHasKey).catch(() => setHasKey(false));
+  }, []);
+  useEffect(() => {
+    setArt(new Map());
+    if (!meta || season === null || !meta.id.startsWith("tt") || meta.videos.length === 0) return;
+    let alive = true;
+    api
+      .episodeArt(meta.id, season)
+      .then((list) => alive && list && setArt(new Map(list.map((a) => [a.episode, a]))))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [meta, season]);
   const episodes = (meta?.videos ?? [])
     .filter((v) => (v.season ?? 0) === season)
     .sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0));
+
+  const needsKey = hasKey === false && episodes.some((v) => !v.thumbnail);
 
   const shown = meta ?? preview;
   const bg = meta?.background ?? preview?.background;
@@ -155,24 +177,22 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
                 ))}
               </div>
               <div className="episodes" data-row>
-                {episodes.map((v) => {
-                  const p = byVideo.get(v.id);
-                  return (
-                    <button key={v.id} className="episode" data-focusable onClick={() => onChooseSource(contextFor(meta, v), headingFor(meta, v))}>
-                      <div className="episode-art" style={v.thumbnail ? { backgroundImage: `url(${v.thumbnail})` } : undefined}>
-                        {p && (
-                          <div className="resume-bar">
-                            <div style={{ width: `${p.finished ? 100 : Math.min(100, (p.position / p.duration) * 100)}%` }} />
-                          </div>
-                        )}
-                      </div>
-                      <span className="episode-num">{episodeLabel(v.season, v.episode)}</span>
-                      <b>{v.title ?? `Episode ${v.episode}`}</b>
-                      {v.overview && <span className="episode-overview">{v.overview}</span>}
-                    </button>
-                  );
-                })}
+                {episodes.map((v) => (
+                  <EpisodeCard
+                    key={v.id}
+                    video={v}
+                    art={v.episode != null ? art.get(v.episode) : undefined}
+                    progress={byVideo.get(v.id)}
+                    showArt={meta.background}
+                    onPlay={() => onChooseSource(contextFor(meta, v), headingFor(meta, v))}
+                  />
+                ))}
               </div>
+              {needsKey && (
+                <p className="art-hint">
+                  Episode stills are missing for this show. Add a free TMDB key in Addons to get full-resolution artwork.
+                </p>
+              )}
             </>
           )}
 

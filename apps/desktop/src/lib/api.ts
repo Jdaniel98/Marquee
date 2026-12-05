@@ -111,6 +111,15 @@ export interface InstalledAddon {
   };
 }
 
+/** Mirrors `marquee_core::EpisodeArt`. */
+export interface EpisodeArt {
+  episode: number;
+  still: string | null;
+  stillSmall: string | null;
+  runtime: number | null;
+  airDate: string | null;
+}
+
 /** Mirrors `marquee_core::UpNext`. */
 export interface UpNext {
   metaId: string;
@@ -184,6 +193,11 @@ export const api = {
 
   play: (url: string, item: PlayContext, headers: Record<string, string> = {}, fromStart = false) =>
     invoke<{ resumedAt: number | null }>("player_play", { req: { url, item, headers, fromStart } }),
+
+  episodeArt: (metaId: string, season: number) => invoke<EpisodeArt[] | null>("episode_art", { metaId, season }),
+  tmdbStatus: () => invoke<boolean>("tmdb_status"),
+  tmdbSetKey: (key: string) => invoke<void>("tmdb_set_key", { key }),
+  tmdbClearKey: () => invoke<void>("tmdb_clear_key"),
 
   dismissContinue: (metaId: string) => invoke<void>("dismiss_continue", { metaId }),
 

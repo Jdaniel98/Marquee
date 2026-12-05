@@ -2311,12 +2311,14 @@ name = "marquee-core"
 version = "0.0.1"
 dependencies = [
  "addon-client",
+ "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
  "wiremock",
 ]
 

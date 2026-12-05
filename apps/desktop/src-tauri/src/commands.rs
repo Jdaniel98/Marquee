@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
 use marquee_core::{
-    CatalogRow, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, StreamGroup, TitleRef, UpNext,
+    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, StreamGroup,
+    TitleRef, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -316,6 +317,35 @@ pub fn playlist_remove(state: State<'_, AppState>, id: i64, meta_id: String) -> 
 #[tauri::command]
 pub fn playlist_reorder(state: State<'_, AppState>, id: i64, meta_ids: Vec<String>) -> CmdResult<()> {
     state.core()?.playlist_reorder(id, &meta_ids).map_err(err)
+}
+
+// ---------- Artwork ----------
+
+/// High-resolution stills for one season, when a TMDB key is set.
+#[tauri::command]
+pub async fn episode_art(
+    state: State<'_, AppState>,
+    meta_id: String,
+    season: u32,
+) -> CmdResult<Option<Vec<EpisodeArt>>> {
+    state.core()?.episode_art(&meta_id, season).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn tmdb_status(state: State<'_, AppState>) -> CmdResult<bool> {
+    state.core()?.tmdb_configured().map_err(err)
+}
+
+/// Checks the key with TMDB before saving it. The key never goes back to
+/// the webview.
+#[tauri::command]
+pub async fn tmdb_set_key(state: State<'_, AppState>, key: String) -> CmdResult<()> {
+    state.core()?.tmdb_set_key(&key).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn tmdb_clear_key(state: State<'_, AppState>) -> CmdResult<()> {
+    state.core()?.tmdb_clear_key().map_err(err)
 }
 
 // ---------- Addons ----------
