@@ -29,7 +29,7 @@ export function Hud({ state, info, blurStress }: { state: PlayerState; info: Spi
   const uiFps = useUiFps();
   const rows: [string, string, boolean?][] = [
     ["Mode", info?.mode ?? "–"],
-    ["Render", info ? `${info.profile ?? "default"} · ${info.retina ? "Retina" : "1x"}` : "–"],
+    ["Render", `${state.quality || "–"} · ${info?.retina === false ? "1x" : "Retina"}`, state.quality.endsWith("(auto)")],
     ["Video", state.width ? `${state.width}×${state.height} ${state.videoCodec ?? ""}` : "–"],
     ["Transfer", `${state.gamma ?? "–"} / ${state.primaries ?? "–"}`, state.gamma === "pq" || state.gamma === "hlg"],
     ["Decoder", state.hwdec ? `hw · ${state.hwdec}` : "software", !state.hwdec],

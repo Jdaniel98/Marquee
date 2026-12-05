@@ -24,9 +24,11 @@ pnpm dev                   # embedded mode (default on macOS)
 MARQUEE_MPV_MODE=wid pnpm dev
 MARQUEE_MPV_MODE=window pnpm dev
 
-# Rendering knobs, combinable with any mode:
-MARQUEE_MPV_PROFILE=fast pnpm dev   # cheaper scaling, no dithering or peak detection
-MARQUEE_RETINA=0 pnpm dev           # render at 1x on Retina screens
+# Render quality is automatic: fast on Intel Macs, mpv's defaults on Apple
+# silicon, stepping down to fast mid-playback if frames keep dropping.
+# Pin it for testing (turns the automatic step-down off):
+MARQUEE_MPV_PROFILE=default pnpm dev   # or fast, high-quality
+MARQUEE_RETINA=0 pnpm dev              # render at 1x on Retina screens
 ```
 
 In the player: **H** toggles the stats overlay, **B** toggles blur stress, **Space** plays and pauses, **← →** seek 10 s, **.** steps a frame, **Esc** goes back.
@@ -65,6 +67,7 @@ Fill in one row per run. Record the machine, macOS version and display.
 | Date | Mac / macOS / display | Mode | File | Render fps | Dropped (10 min) | CPU | HDR visible | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | Intel MacBook Air / ? / built-in Retina | embedded, default | Jellyfin 4K HEVC HDR10 40M (60 fps) | 20 | 335 in 7 s | | Detected (pq / bt.2020), tone-mapped | hw videotoolbox, 0 decoder drops, UI 60 fps. Fails: renderer-bound |
+| 2026-12-05 | Intel MacBook Air / ? / built-in Retina | embedded, fast | Jellyfin 4K HEVC HDR10 40M (60 fps) | 61 | 29 at 4 s (startup?) | | Detected (pq / bt.2020), tone-mapped | Fast profile reaches display rate at full Retina resolution |
 | | | embedded | 4K HDR10 HEVC 23.976 | | | | | |
 | | | embedded | 4K SDR H.264 60 | | | | | |
 | | | wid | 4K HDR10 HEVC 23.976 | | | | | |
@@ -74,4 +77,6 @@ Fill in one row per run. Record the machine, macOS version and display.
 
 The architecture holds: video under a transparent webview, controls and stats on top, UI at 60 fps, HDR detected, hardware decoding with no decoder drops. The failure is the render step: 20 of 60 frames per second reach the screen. Next runs isolate the cause: `MARQUEE_MPV_PROFILE=fast`, `MARQUEE_RETINA=0`, both together, and `window` mode as the ceiling for this GPU.
 
-**Decision:** _pending_ (embedded / wid / glued window / IPC)
+Result: on that Mac the renderer's default settings are the bottleneck, not the architecture. Marquee now starts Intel Macs on `fast`, uses mpv's defaults on Apple silicon, and steps down to `fast` by itself after 10 dropped frames in a 5-second window (ignoring the first 3 seconds). Apple silicon is untested so far.
+
+**Decision:** _pending_ (embedded looks viable; confirm drops stay flat, then test on Apple silicon) (embedded / wid / glued window / IPC)

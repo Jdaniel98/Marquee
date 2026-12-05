@@ -73,6 +73,10 @@ fn plays_pauses_seeks_and_reports_state() {
         Some("Referer: https://a.test/")
     );
 
+    // The profile the adaptive renderer switches to must exist in this mpv.
+    player.mpv().command("apply-profile", &["fast"]).unwrap();
+    assert_eq!(player.state().quality, "default");
+
     assert!(player.command("run", &["sh".into()]).is_err());
     assert!(
         player

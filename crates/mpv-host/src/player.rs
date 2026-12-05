@@ -8,6 +8,7 @@ use libmpv2::{Format, Mpv};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
+use crate::quality::{DropMonitor, Quality};
 use crate::safety;
 
 /// Where the picture goes. See the crate docs.
@@ -30,6 +31,10 @@ pub struct PlayerOptions {
     pub hwdec: String,
     /// Seconds of video to keep buffered ahead.
     pub cache_secs: u32,
+    /// Starting render quality.
+    pub quality: Quality,
+    /// Step down to [`Quality::Fast`] if frames keep dropping.
+    pub adaptive: bool,
     /// Extra mpv options, applied before init. Not exposed to the UI.
     pub extra: Vec<(String, String)>,
 }
@@ -40,6 +45,8 @@ impl Default for PlayerOptions {
             mode: RenderMode::Window,
             hwdec: "auto-safe".into(),
             cache_secs: 120,
+            quality: Quality::Default,
+            adaptive: true,
             extra: vec![],
         }
     }
@@ -88,6 +95,9 @@ pub struct PlayerState {
     pub render_fps: Option<u32>,
     pub dropped_frames: Option<i64>,
     pub decoder_dropped_frames: Option<i64>,
+    /// Render quality: `default`, `fast`, `high`, with ` (auto)` when the
+    /// player stepped down by itself.
+    pub quality: String,
     pub hwdec: Option<String>,
     pub video_codec: Option<String>,
     /// Transfer function, such as `pq` (HDR10) or `hlg`. `None` or `bt.1886` is SDR.
@@ -164,6 +174,9 @@ impl Player {
             init.set_option("hwdec", opts.hwdec.as_str())?;
             init.set_option("cache", "yes")?;
             init.set_option("cache-secs", opts.cache_secs as i64)?;
+            if let Some(p) = opts.quality.profile() {
+                init.set_option("profile", p)?;
+            }
             match mode {
                 RenderMode::Embedded => init.set_option("vo", "libmpv")?,
                 // gpu-next needs Vulkan (MoltenVK) on macOS, which not every
@@ -190,9 +203,21 @@ impl Player {
         // event client borrow it, and leaking avoids a self-referential struct.
         let mpv: &'static Mpv = Box::leak(Box::new(mpv));
 
-        let state = Arc::new(Mutex::new(PlayerState::default()));
+        let state = Arc::new(Mutex::new(PlayerState {
+            quality: opts.quality.label().to_owned(),
+            ..PlayerState::default()
+        }));
+        // Already at the cheapest level: nothing to step down to.
+        let adaptive = opts.adaptive && opts.quality != Quality::Fast;
         let render_fps = Arc::new(AtomicU32::new(0));
-        spawn_event_thread(mpv, state.clone(), render_fps.clone(), mode, Box::new(on_state))?;
+        spawn_event_thread(
+            mpv,
+            state.clone(),
+            render_fps.clone(),
+            mode,
+            adaptive,
+            Box::new(on_state),
+        )?;
         Ok(Self {
             mpv,
             state,
@@ -263,6 +288,7 @@ impl Player {
             *s = PlayerState {
                 volume: s.volume,
                 muted: s.muted,
+                quality: std::mem::take(&mut s.quality),
                 ..PlayerState::default()
             };
         }
@@ -304,6 +330,7 @@ fn spawn_event_thread(
     state: Arc<Mutex<PlayerState>>,
     render_fps: Arc<AtomicU32>,
     mode: RenderMode,
+    adaptive: bool,
     on_state: Listener,
 ) -> Result<()> {
     let client = mpv.create_client(Some("marquee-events"))?;
@@ -316,6 +343,7 @@ fn spawn_event_thread(
         .spawn(move || {
             let mut last_emit = Instant::now() - Duration::from_secs(1);
             let mut last_sent = PlayerState::default();
+            let mut monitor = adaptive.then(DropMonitor::new);
             loop {
                 // Wake at least every 250 ms so render_fps stays current.
                 let event = client.wait_event(0.25);
@@ -345,6 +373,20 @@ fn spawn_event_thread(
                     }
                     if mode == RenderMode::Embedded {
                         s.render_fps = Some(render_fps.load(Ordering::Relaxed));
+                    }
+                    if let Some(m) = monitor.as_mut() {
+                        let playing = s.loaded && !s.paused && !s.buffering && !s.ended;
+                        if m.observe(Instant::now(), playing, s.dropped_frames) {
+                            match client.command("apply-profile", &["fast"]) {
+                                Ok(()) => {
+                                    tracing::info!(drops = ?s.dropped_frames, "frames dropping; switched to fast rendering");
+                                    s.quality = "fast (auto)".into();
+                                }
+                                Err(e) => tracing::warn!(error = %e, "couldn't switch to fast rendering"),
+                            }
+                            // Step down once; the setting holds for later files.
+                            monitor = None;
+                        }
                     }
                     let mut a = s.clone();
                     let mut b = last_sent.clone();

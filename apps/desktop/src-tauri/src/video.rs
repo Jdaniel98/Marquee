@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use mpv_host::{Player, PlayerOptions, RenderMode};
+use mpv_host::{Player, PlayerOptions, Quality, RenderMode};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::AppState;
@@ -39,38 +39,53 @@ impl Mode {
     }
 }
 
-/// Rendering knobs for the spike, read from the environment:
-/// - `MARQUEE_MPV_PROFILE=fast|high-quality`: mpv's built-in quality profiles
+/// Render settings. By default, quality is chosen by chip and steps down
+/// on its own if frames drop. The environment can pin it for testing:
+/// - `MARQUEE_MPV_PROFILE=default|fast|high-quality`: fixed quality, no
+///   automatic changes
 /// - `MARQUEE_RETINA=0`: render at 1x on Retina screens
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tuning {
-    pub profile: Option<&'static str>,
+    pub quality: Quality,
+    pub adaptive: bool,
     pub hidpi: bool,
 }
 
 impl Tuning {
     pub fn from_env() -> Self {
-        let profile = match std::env::var("MARQUEE_MPV_PROFILE").as_deref() {
-            Ok("fast") => Some("fast"),
-            Ok("high-quality") => Some("high-quality"),
+        let pinned = match std::env::var("MARQUEE_MPV_PROFILE").as_deref() {
+            Ok("fast") => Some(Quality::Fast),
+            Ok("high-quality" | "high") => Some(Quality::High),
+            Ok("default") => Some(Quality::Default),
             _ => None,
         };
         let hidpi = !matches!(std::env::var("MARQUEE_RETINA").as_deref(), Ok("0" | "off" | "no"));
-        Self { profile, hidpi }
+        Self {
+            quality: pinned.unwrap_or_else(default_quality),
+            adaptive: pinned.is_none(),
+            hidpi,
+        }
+    }
+}
+
+/// Intel Macs have integrated GPUs that can't keep up with mpv's default
+/// renderer for 4K; Apple silicon can.
+fn default_quality() -> Quality {
+    if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Quality::Fast
+    } else {
+        Quality::Default
     }
 }
 
 fn create_player(app: &AppHandle, mode: RenderMode) -> Result<Arc<Player>, mpv_host::Error> {
     let emitter = app.clone();
     let tuning = Tuning::from_env();
-    let extra = tuning
-        .profile
-        .map(|p| vec![("profile".to_owned(), p.to_owned())])
-        .unwrap_or_default();
     let player = Player::new(
         PlayerOptions {
             mode,
-            extra,
+            quality: tuning.quality,
+            adaptive: tuning.adaptive,
             ..Default::default()
         },
         move |state| {

@@ -15,6 +15,7 @@
 
 mod error;
 mod player;
+mod quality;
 pub mod safety;
 
 #[cfg(target_os = "macos")]
@@ -22,3 +23,4 @@ pub mod macos;
 
 pub use error::{Error, Result};
 pub use player::{LoadOptions, Player, PlayerOptions, PlayerState, PropValue, RenderMode};
+pub use quality::{DropMonitor, Quality};

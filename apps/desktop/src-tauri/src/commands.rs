@@ -97,7 +97,6 @@ pub struct SpikeInfo {
     platform: &'static str,
     mpv_version: Option<String>,
     ready: bool,
-    profile: Option<&'static str>,
     retina: bool,
 }
 
@@ -109,7 +108,6 @@ pub fn spike_info(state: State<'_, AppState>) -> SpikeInfo {
         platform: std::env::consts::OS,
         mpv_version: p.and_then(|p| p.get_string("mpv-version")),
         ready: p.is_some() && state.core.get().is_some(),
-        profile: crate::video::Tuning::from_env().profile,
         retina: crate::video::Tuning::from_env().hidpi,
     }
 }

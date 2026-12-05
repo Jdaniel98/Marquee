@@ -20,6 +20,7 @@ export interface PlayerState {
   renderFps: number | null;
   droppedFrames: number | null;
   decoderDroppedFrames: number | null;
+  quality: string;
   hwdec: string | null;
   videoCodec: string | null;
   gamma: string | null;
@@ -32,7 +33,6 @@ export interface SpikeInfo {
   platform: string;
   mpvVersion: string | null;
   ready: boolean;
-  profile: string | null;
   retina: boolean;
 }
 
@@ -66,6 +66,7 @@ export const EMPTY_STATE: PlayerState = {
   renderFps: null,
   droppedFrames: null,
   decoderDroppedFrames: null,
+  quality: "default",
   hwdec: null,
   videoCodec: null,
   gamma: null,
