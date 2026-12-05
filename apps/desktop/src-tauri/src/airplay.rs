@@ -160,24 +160,21 @@ mod platform {
             BRIDGE.with(|b| {
                 let b = b.borrow();
                 let Some(b) = b.as_ref() else { return };
-                // SAFETY: main thread; AppKit geometry calls.
-                unsafe {
-                    match rect {
-                        Some(r) if r.w > 0.0 && r.h > 0.0 => {
-                            // Web coordinates start at the top; AppKit's at
-                            // the bottom, unless the parent is flipped.
-                            let height = b.parent.bounds().size.height;
-                            let y = if b.parent.isFlipped() {
-                                r.y
-                            } else {
-                                height - r.y - r.h
-                            };
-                            b.picker
-                                .setFrame(NSRect::new(NSPoint::new(r.x, y), NSSize::new(r.w, r.h)));
-                            b.picker.setHidden(false);
-                        }
-                        _ => b.picker.setHidden(true),
+                match rect {
+                    Some(r) if r.w > 0.0 && r.h > 0.0 => {
+                        // Web coordinates start at the top; AppKit's at
+                        // the bottom, unless the parent is flipped.
+                        let height = b.parent.bounds().size.height;
+                        let y = if b.parent.isFlipped() {
+                            r.y
+                        } else {
+                            height - r.y - r.h
+                        };
+                        b.picker
+                            .setFrame(NSRect::new(NSPoint::new(r.x, y), NSSize::new(r.w, r.h)));
+                        b.picker.setHidden(false);
                     }
+                    _ => b.picker.setHidden(true),
                 }
             })
         });
