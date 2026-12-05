@@ -210,6 +210,7 @@ impl Core {
             return Ok(None);
         };
         let Some(tv) = self.tmdb_tv_id(&key, imdb_id).await? else {
+            tracing::info!(imdb_id, "TMDB has no series for this IMDb id");
             return Ok(None);
         };
         {

@@ -80,17 +80,19 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
   // Full-resolution stills, runtimes and air dates for the season on screen.
   const [art, setArt] = useState<Map<number, EpisodeArt>>(new Map());
   const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const [artError, setArtError] = useState<string | null>(null);
   useEffect(() => {
     api.tmdbStatus().then(setHasKey).catch(() => setHasKey(false));
   }, []);
   useEffect(() => {
     setArt(new Map());
+    setArtError(null);
     if (!meta || season === null || !meta.id.startsWith("tt") || meta.videos.length === 0) return;
     let alive = true;
     api
       .episodeArt(meta.id, season)
       .then((list) => alive && list && setArt(new Map(list.map((a) => [a.episode, a]))))
-      .catch(() => {});
+      .catch((e) => alive && setArtError(String(e)));
     return () => {
       alive = false;
     };
@@ -188,6 +190,7 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
                   />
                 ))}
               </div>
+              {artError && <p className="art-hint">Couldn't load episode artwork: {artError}</p>}
               {needsKey && (
                 <p className="art-hint">
                   Episode stills are missing for this show. Add a free TMDB key in Addons to get full-resolution artwork.

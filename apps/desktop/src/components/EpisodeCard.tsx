@@ -22,10 +22,14 @@ function airDate(art?: EpisodeArt, video?: Video): Date | null {
 
 /** An Apple TV-style episode card: a 16:9 still, then title, runtime, date and summary. */
 export function EpisodeCard({ video, art, progress, showArt, onPlay }: Props) {
-  const [stillFailed, setStillFailed] = useState(false);
-  const [stillLoaded, setStillLoaded] = useState(false);
+  // Images that failed to load, by URL. Tracking the URL (not a flag) matters:
+  // the addon's thumbnail can 404 before TMDB's still arrives, and the TMDB
+  // still must still get its chance.
+  const [failed, setFailed] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState<string | null>(null);
 
-  const full = !stillFailed ? (art?.still ?? video.thumbnail ?? null) : null;
+  const full = [art?.still, video.thumbnail].find((u): u is string => !!u && !failed.includes(u)) ?? null;
+  const stillLoaded = loaded === full;
   const preview = art?.stillSmall ?? null;
   const date = airDate(art, video);
   const upcoming = date !== null && date.getTime() > Date.now();
@@ -42,14 +46,15 @@ export function EpisodeCard({ video, art, progress, showArt, onPlay }: Props) {
           <>
             {preview && <div className="episode-preview" style={{ backgroundImage: `url(${preview})` }} />}
             <img
+              key={full}
               className={`episode-still ${stillLoaded ? "loaded" : ""}`}
               src={full}
               alt=""
               loading="lazy"
               decoding="async"
               draggable={false}
-              onLoad={() => setStillLoaded(true)}
-              onError={() => setStillFailed(true)}
+              onLoad={() => setLoaded(full)}
+              onError={() => setFailed((f) => [...f, full])}
             />
           </>
         ) : (
