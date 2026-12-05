@@ -8,7 +8,7 @@ edition = "2024"
 license = "MIT"
 authors = ["Daniel Owusu Mensah"]
 repository = "https://github.com/Jdaniel98/Marquee"
-rust-version = "1.85"
+rust-version = "1.94"
 
 [workspace.dependencies]
 addon-client = { path = "crates/addon-client" }

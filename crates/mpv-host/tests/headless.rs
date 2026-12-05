@@ -12,10 +12,10 @@ fn wait_for(
 ) -> PlayerState {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
-        if let Ok(s) = rx.recv_timeout(Duration::from_millis(200)) {
-            if pred(&s) {
-                return s;
-            }
+        if let Ok(s) = rx.recv_timeout(Duration::from_millis(200))
+            && pred(&s)
+        {
+            return s;
         }
     }
     panic!("timed out waiting for {what}");
