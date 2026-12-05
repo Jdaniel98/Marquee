@@ -2433,3 +2433,94 @@ button:disabled {
 .watched-line:hover {
   color: var(--text);
 }
+
+/* ---------- AirPlay ---------- */
+/* An empty slot the size of an icon button; Apple's button is drawn over it. */
+.airplay-slot {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+/* The prepared stream is waiting: point at Apple's button, above it. */
+.airplay-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.airplay-hint {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(20, 20, 22, 0.92);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: fade 0.2s var(--ease);
+}
+.airplay-hint::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: rgba(20, 20, 22, 0.92);
+}
+.airplay-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.airplay-backdrop {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(40px) saturate(120%);
+  transform: scale(1.1);
+  opacity: 0.55;
+}
+.airplay-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(10, 10, 12, 0.35), rgba(10, 10, 12, 0.85));
+}
+.airplay-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  max-width: 640px;
+  padding: 0 24px 140px;
+}
+.airplay-center h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+}
+.airplay-center .muted {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.airplay-center svg {
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.airplay-slot.corner {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+}
+.airplay-bar {
+  z-index: 81;
+}

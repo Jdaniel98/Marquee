@@ -1,3 +1,4 @@
+import { isShareable, shareBlock } from "../lib/airplay";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
 import { api, formatSize, type AddonSubtitle, type PlayContext, type StreamGroup, type StreamItem } from "../lib/api";
@@ -10,7 +11,7 @@ interface Props {
   onPlaying: (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean; shareable: boolean; shareBlock: string | null },
   ) => void;
   onClose: () => void;
 }
@@ -77,6 +78,8 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
         addonUrl,
         streamSubtitles: item.stream.subtitles ?? [],
         torrent: item.kind.kind === "torrent",
+        shareable: isShareable(item),
+        shareBlock: shareBlock(item),
       });
     } catch (e) {
       setError(String(e));

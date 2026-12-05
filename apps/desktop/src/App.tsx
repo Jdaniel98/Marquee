@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DiarySheet, type DiaryTarget } from "./components/DiarySheet";
 import { Hud } from "./components/Hud";
 import { RateToast } from "./components/RateToast";
@@ -13,6 +13,8 @@ import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
 import { useSubtitles } from "./lib/subtitles";
 import { useTorrentStats } from "./lib/torrent";
+import { airplay, airplayable, useAirplayState, type Prep } from "./lib/airplay";
+import { AirplayScreen } from "./components/AirplayScreen";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
@@ -116,7 +118,7 @@ export default function App() {
   const startedPlaying = (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean; shareable: boolean; shareBlock: string | null },
   ) => {
     if (picking) {
       setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
@@ -161,6 +163,69 @@ export default function App() {
   });
 
   const torrentStats = useTorrentStats(playing !== null && !!nowPlaying?.torrent);
+  const airplayState = useAirplayState();
+  const canAirplay = airplayable(state, !!nowPlaying?.shareable, nowPlaying?.shareBlock);
+
+  // Repackaging for AirPlay belongs to one video; a new one starts over.
+  const [airplayPrep, setAirplayPrep] = useState<Prep>("idle");
+  const prepFor = useRef<NowPlaying | null>(null);
+  useEffect(() => {
+    prepFor.current = nowPlaying;
+    setAirplayPrep("idle");
+  }, [nowPlaying]);
+  useEffect(() => {
+    const off = listen("airplay://unprepared", () => setAirplayPrep("idle"));
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, []);
+  const prepareAirplay = useCallback(async () => {
+    const forVideo = prepFor.current;
+    setAirplayPrep("preparing");
+    try {
+      const note = await airplay.prepare();
+      if (prepFor.current === forVideo) setAirplayPrep("ready");
+      if (note) say(note);
+    } catch (e) {
+      if (prepFor.current === forVideo) setAirplayPrep("idle");
+      say(String(e));
+    }
+  }, [say]);
+
+  const subsKey = `${subs.activeTrack?.id ?? "off"}|${(state.subDelay ?? 0).toFixed(1)}`;
+  // A stream prepared with other subtitles is stale: prepare again.
+  const preparedWith = useRef<string | null>(null);
+  useEffect(() => {
+    if (airplayPrep !== "ready") preparedWith.current = null;
+    else if (preparedWith.current === null) preparedWith.current = subsKey;
+    else if (preparedWith.current !== subsKey && !airplayState.active) setAirplayPrep("idle");
+  }, [airplayPrep, subsKey, airplayState.active]);
+
+  // Subtitles turned on, off, changed or nudged while the TV plays: remake
+  // its stream from where it is, once the person stops changing them.
+  const tvAt = useRef(0);
+  tvAt.current = airplayState.position ?? 0;
+  const lastSubsKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!airplayState.active) {
+      lastSubsKey.current = null;
+      return;
+    }
+    if (lastSubsKey.current === null) {
+      lastSubsKey.current = subsKey;
+      return;
+    }
+    if (lastSubsKey.current === subsKey) return;
+    const t = window.setTimeout(() => {
+      lastSubsKey.current = subsKey;
+      say("Updating subtitles on your TV…");
+      airplay
+        .resubtitle(tvAt.current)
+        .then((note) => note && say(note))
+        .catch((e) => say(String(e)));
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [airplayState.active, subsKey, say]);
 
   const upNext = useUpNext({
     nowPlaying,
@@ -226,6 +291,20 @@ export default function App() {
         x: () => say(subs.nudgeDelay(0.1)),
         Escape: () => (tracksOpen ? setTracksOpen(false) : exitPlayer()),
       };
+      // While the TV plays, the keys drive it instead of mpv.
+      if (airplayState.active) {
+        const tv: Record<string, () => void> = {
+          " ": () => (airplayState.paused ? airplay.play() : airplay.pause()),
+          k: () => (airplayState.paused ? airplay.play() : airplay.pause()),
+          ArrowLeft: () => airplay.seek(Math.max(0, (airplayState.position ?? 0) - 10)),
+          ArrowRight: () => airplay.seek((airplayState.position ?? 0) + 10),
+        };
+        if (tv[e.key]) {
+          e.preventDefault();
+          tv[e.key]();
+          return;
+        }
+      }
       const act = actions[e.key];
       if (act) {
         e.preventDefault();
@@ -234,7 +313,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl, subs, say, tracksOpen]);
+  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl, subs, say, tracksOpen, airplayState]);
 
   if (playing !== null) {
     return (
@@ -247,12 +326,27 @@ export default function App() {
           blurStress={blurStress}
           subs={subs}
           torrent={torrentStats}
+          canAirplay={canAirplay}
+          airplayActive={airplayState.active}
+          airplayPrep={airplayPrep}
+          onAirplayPrepare={prepareAirplay}
           tracksOpen={tracksOpen}
           onTracks={setTracksOpen}
           onToggleHud={() => setShowHud((v) => !v)}
           onExit={exitPlayer}
         />
         {showHud && <Hud state={state} info={info} blurStress={blurStress} torrent={torrentStats} />}
+        {airplayState.active && (
+          <AirplayScreen
+            state={airplayState}
+            title={playing}
+            background={nowPlaying?.context.background}
+            subtitlesOn={!!subs.activeTrack}
+            onSubtitles={() => {
+              subs.toggle().then(say);
+            }}
+          />
+        )}
         {skipCtl.active && !upNext.next && (
           <SkipButton
             segment={skipCtl.active}

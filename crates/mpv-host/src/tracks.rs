@@ -35,6 +35,8 @@ pub struct Track {
     /// Audio only.
     pub channels: Option<i64>,
     pub hearing_impaired: bool,
+    /// ffmpeg's stream index, for picking the same track when repackaging.
+    pub ff_index: Option<i64>,
 }
 
 /// Reads the current file's audio and subtitle tracks.
@@ -74,6 +76,7 @@ pub(crate) fn read(mpv: &Mpv) -> Vec<Track> {
                     .get_property::<i64>(&format!("track-list/{i}/demux-channel-count"))
                     .ok(),
                 hearing_impaired: b(i, "hearing-impaired"),
+                ff_index: mpv.get_property::<i64>(&format!("track-list/{i}/ff-index")).ok(),
             })
         })
         .collect()

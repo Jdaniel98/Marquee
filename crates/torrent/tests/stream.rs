@@ -140,6 +140,29 @@ async fn streams_a_file_from_a_local_seeder() {
         .unwrap();
     assert_eq!(foreign.status(), 403);
 
+    // Shared for AirPlay: reachable on the home-network listener with the
+    // same token, while unshared tokens aren't.
+    if let Ok(lan_url) = engine.share_on_lan(&opened).await {
+        assert_ne!(lan_url, opened.url);
+        let lan = http
+            .get(&lan_url)
+            .header("Range", "bytes=0-99")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(lan.status(), 206);
+        assert_eq!(&lan.bytes().await.unwrap()[..], &data[..100]);
+        let lan_base = lan_url.split("/s/").next().unwrap();
+        assert_eq!(
+            http.get(format!("{lan_base}/s/0000/x.mp4"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            404
+        );
+    }
+
     let stats = engine.stats(&opened.info_hash).expect("stats while open");
     assert_eq!(stats.file_len, data.len() as u64);
     assert!(stats.downloaded > 0);

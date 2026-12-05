@@ -1,6 +1,8 @@
 //! Marquee desktop shell: Tauri window, commands for the UI, and the glue
 //! between the player and the app core.
 
+mod airplay;
+mod cast;
 mod commands;
 mod torrents;
 mod video;
@@ -22,6 +24,7 @@ pub struct AppState {
     now_playing: Mutex<Option<NowPlaying>>,
     mode: video::Mode,
     torrents: torrents::Torrents,
+    cast: Arc<cast::Cast>,
 }
 
 /// What's in the player, so progress can be saved against the right title.
@@ -79,6 +82,13 @@ impl AppState {
         if !due || moved < 0.5 {
             return None;
         }
+        let position = if state.ended { duration } else { position };
+        Self::save(core, np, position, duration)
+    }
+
+    /// Write progress for what's playing; a Diary entry comes back when this
+    /// finished the video for the first time.
+    fn save(core: &Core, np: &mut NowPlaying, position: f64, duration: f64) -> Option<DiaryEntry> {
         let c = &np.ctx;
         let update = ProgressUpdate {
             video_id: c.video_id.clone(),
@@ -89,14 +99,14 @@ impl AppState {
             background: c.background.clone(),
             season: c.season,
             episode: c.episode,
-            position: if state.ended { duration } else { position },
+            position,
             duration,
             episode_title: c.episode_title.clone(),
         };
         match core.save_progress(&update) {
             Ok(logged) => {
                 np.last_saved = Instant::now();
-                np.last_position = position;
+                np.last_position = update.position;
                 logged
             }
             Err(e) => {
@@ -104,6 +114,45 @@ impl AppState {
                 None
             }
         }
+    }
+}
+
+/// What AirPlay needs from the rest of the app.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl AppState {
+    /// Where mpv is, to continue on the TV from there.
+    fn player_position(&self) -> Option<f64> {
+        self.player.get()?.state().position
+    }
+
+    fn pause_local(&self, paused: bool) {
+        if let Some(p) = self.player.get() {
+            let _ = p.set_property("pause", mpv_host::PropValue::Flag(paused));
+        }
+    }
+
+    fn seek_local(&self, position: f64) {
+        if let Some(p) = self.player.get() {
+            let _ = p.command("seek", &[format!("{position:.3}"), "absolute".into()]);
+        }
+    }
+
+    /// Stop repackaging (AirPlay ended, or nobody picked a TV).
+    fn stop_cast(&self) {
+        self.cast.stop_in_background();
+    }
+
+    /// Progress while the TV plays, so resume, Up Next and the Diary work.
+    fn save_external_progress(&self, position: f64, duration: f64) -> Option<DiaryEntry> {
+        let core = self.core.get()?;
+        let mut guard = self.now_playing.lock().unwrap_or_else(|e| e.into_inner());
+        let np = guard.as_mut()?;
+        if duration <= 0.0 {
+            return None;
+        }
+        let logged = Self::save(core, np, position, duration);
+        np.last_position = position;
+        logged
     }
 }
 
@@ -141,6 +190,7 @@ pub fn run() {
             now_playing: Mutex::new(None),
             mode,
             torrents: torrents::Torrents::default(),
+            cast: Arc::default(),
         })
         .setup(move |app| {
             let db_path = app.path().app_data_dir()?.join("marquee.db");
@@ -156,7 +206,11 @@ pub fn run() {
             app.state::<AppState>()
                 .torrents
                 .set_dir(app.path().app_cache_dir()?.join("torrents"));
+            app.state::<AppState>()
+                .cast
+                .set_dir(app.path().app_cache_dir()?.join("airplay"));
             video::setup(app.handle().clone(), mode)?;
+            airplay::start_polling(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -208,6 +262,10 @@ pub fn run() {
             commands::diary_add,
             commands::diary_update,
             commands::diary_delete,
+            commands::airplay_place,
+            commands::airplay_prepare,
+            commands::airplay_resubtitle,
+            commands::airplay_control,
             commands::torrent_stats,
             commands::torrent_prefs,
             commands::set_torrent_prefs,

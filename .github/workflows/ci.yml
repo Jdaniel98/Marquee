@@ -21,7 +21,7 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmpv-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+          sudo apt-get install -y ffmpeg libmpv-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -39,6 +39,7 @@ jobs:
       - run: cargo test --workspace --exclude marquee-desktop
         env:
           MARQUEE_TORRENT_E2E: required
+          MARQUEE_CAST_E2E: required
       - name: Live Cinemeta check
         run: cargo test -p addon-client --test client -- --ignored
         continue-on-error: true
@@ -62,9 +63,10 @@ jobs:
       - run: pnpm web:build
       - run: cargo clippy -p mpv-host -p marquee-desktop --all-targets -- -D warnings
       - run: cargo test -p mpv-host
-      - run: cargo test -p marquee-torrent
+      - run: cargo test -p marquee-torrent -p marquee-cast
         env:
           MARQUEE_TORRENT_E2E: required
+          MARQUEE_CAST_E2E: required
       - name: Build Marquee.app (debug, unsigned)
         run: pnpm --filter marquee-desktop tauri build --debug --bundles app
       - uses: actions/upload-artifact@v4

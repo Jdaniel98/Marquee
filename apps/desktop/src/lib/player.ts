@@ -27,6 +27,10 @@ export interface PlayerState {
   quality: string;
   hwdec: string | null;
   videoCodec: string | null;
+  /** Short names: `h264`, `aac`, `mov,mp4,m4a,3gp,3g2,mj2`, `hls`, `matroska,webm`. */
+  videoFormat: string | null;
+  audioCodec: string | null;
+  fileFormat: string | null;
   gamma: string | null;
   primaries: string | null;
   tracks: Track[];
@@ -93,6 +97,9 @@ export const EMPTY_STATE: PlayerState = {
   quality: "default",
   hwdec: null,
   videoCodec: null,
+  videoFormat: null,
+  audioCodec: null,
+  fileFormat: null,
   gamma: null,
   primaries: null,
   tracks: [],
