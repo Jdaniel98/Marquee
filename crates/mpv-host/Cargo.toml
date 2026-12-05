@@ -1,0 +1,33 @@
+[package]
+name = "mpv-host"
+description = "Plays video with libmpv and draws it beneath a Tauri webview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libmpv2 = "7.0.1"
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-open-gl",
+  "NSGraphics",
+  "NSOpenGL",
+  "NSOpenGLView",
+  "NSResponder",
+  "NSView",
+] }
+objc2-open-gl = { version = "0.3", default-features = false, features = ["std", "CGLTypes", "CGLCurrent"] }
