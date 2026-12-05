@@ -1,0 +1,180 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use addon_client::ClientConfig;
+use marquee_core::Core;
+use wiremock::matchers::path;
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+fn core() -> Core {
+    let core = Core::in_memory(ClientConfig {
+        allow_private_hosts: true,
+        timeout: Duration::from_millis(800),
+        ..ClientConfig::default()
+    })
+    .unwrap();
+    // Tests run offline: drop the seeded Cinemeta.
+    core.remove_addon(addon_client::CINEMETA_URL).unwrap();
+    core
+}
+
+async fn json(server: &MockServer, at: &str, body: serde_json::Value) {
+    Mock::given(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(server)
+        .await;
+}
+
+async fn metadata_addon() -> MockServer {
+    let s = MockServer::start().await;
+    json(
+        &s,
+        "/manifest.json",
+        serde_json::json!({
+            "id": "meta", "version": "1", "name": "Meta Addon",
+            "types": ["movie", "series"], "idPrefixes": ["tt"],
+            "resources": ["catalog", "meta"],
+            "catalogs": [
+                {"type": "movie", "id": "top", "name": "Popular", "extra": [{"name": "search"}]},
+                {"type": "movie", "id": "find", "name": "Find", "extra": [{"name": "search", "isRequired": true}]}
+            ]
+        }),
+    )
+    .await;
+    json(
+        &s,
+        "/catalog/movie/top.json",
+        serde_json::json!({"metas": [{"id": "tt1", "type": "movie", "name": "One"}]}),
+    )
+    .await;
+    json(
+        &s,
+        "/catalog/movie/top/search=steel.json",
+        serde_json::json!({"metas": [{"id": "tt2285752", "type": "movie", "name": "Tears of Steel"}]}),
+    )
+    .await;
+    json(
+        &s,
+        "/catalog/movie/find/search=steel.json",
+        serde_json::json!({"metas": []}),
+    )
+    .await;
+    json(
+        &s,
+        "/meta/movie/tt1.json",
+        serde_json::json!({"meta": {"id": "tt1", "type": "movie", "name": "One"}}),
+    )
+    .await;
+    s
+}
+
+async fn stream_addon(name: &str, delay_ms: u64, body: serde_json::Value) -> MockServer {
+    let s = MockServer::start().await;
+    json(
+        &s,
+        "/manifest.json",
+        serde_json::json!({
+            "id": name, "version": "1", "name": name,
+            "types": ["movie"], "idPrefixes": ["tt"], "resources": ["stream"]
+        }),
+    )
+    .await;
+    Mock::given(path("/stream/movie/tt1.json"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(body)
+                .set_delay(Duration::from_millis(delay_ms)),
+        )
+        .mount(&s)
+        .await;
+    s
+}
+
+#[tokio::test]
+async fn installs_reorders_and_builds_home_rows() {
+    let c = core();
+    let meta = metadata_addon().await;
+    let fast = stream_addon("Fast", 0, serde_json::json!({"streams": []})).await;
+
+    c.install_addon(&format!("{}/manifest.json", meta.uri()))
+        .await
+        .unwrap();
+    c.install_addon(&fast.uri()).await.unwrap();
+    // Reinstalling keeps one entry.
+    c.install_addon(&fast.uri()).await.unwrap();
+    assert_eq!(c.addons().unwrap().len(), 2);
+
+    let rows = c.home_rows().unwrap();
+    assert_eq!(rows.len(), 1, "search-only catalogs aren't Home rows");
+    assert_eq!(rows[0].title, "Popular Movies");
+
+    c.reorder_addons(&[fast.uri()]).unwrap();
+    assert_eq!(c.addons().unwrap()[0].name(), "Fast");
+
+    let items = c.catalog(&rows[0].addon_url, "movie", "top", &[]).await.unwrap();
+    assert_eq!(items[0].name, "One");
+    assert!(
+        c.catalog("https://not-installed.test", "movie", "top", &[])
+            .await
+            .is_err()
+    );
+
+    c.set_addon_enabled(&meta.uri(), false).unwrap();
+    assert!(c.home_rows().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn searches_and_fetches_meta() {
+    let c = core();
+    let meta = metadata_addon().await;
+    c.install_addon(&meta.uri()).await.unwrap();
+
+    let results = c.search("steel").await.unwrap();
+    assert_eq!(results.len(), 1, "empty search rows are dropped");
+    assert_eq!(results[0].1[0].name, "Tears of Steel");
+
+    assert_eq!(c.meta("movie", "tt1").await.unwrap().name, "One");
+    assert!(c.meta("movie", "kitsu:1").await.is_err());
+}
+
+#[tokio::test]
+async fn streams_arrive_per_addon_fastest_first() {
+    let c = core();
+    let slow = stream_addon(
+        "Slow",
+        300,
+        serde_json::json!({"streams": [{"url": "https://cdn.test/slow.mkv", "name": "Slow\n1080p"}]}),
+    )
+    .await;
+    let fast = stream_addon(
+        "Fast",
+        0,
+        serde_json::json!({"streams": [
+            {"url": "https://cdn.test/fast.mkv", "name": "Fast\n4K HDR"},
+            {"infoHash": "abc"}
+        ]}),
+    )
+    .await;
+    let stuck = stream_addon("Stuck", 5000, serde_json::json!({"streams": []})).await;
+    for s in [&slow, &fast, &stuck] {
+        c.install_addon(&s.uri()).await.unwrap();
+    }
+
+    let seen = Arc::new(Mutex::new(vec![]));
+    let sink = seen.clone();
+    let asked = c
+        .streams("movie", "tt1", move |g| sink.lock().unwrap().push(g))
+        .await
+        .unwrap();
+    assert_eq!(asked, 3);
+
+    let groups = seen.lock().unwrap();
+    let names: Vec<_> = groups.iter().map(|g| g.addon_name.as_str()).collect();
+    assert_eq!(names, vec!["Fast", "Slow", "Stuck"]);
+    assert_eq!(groups[0].items[0].quality.resolution, Some(2160));
+    assert_eq!(groups[0].hidden_torrents, 1);
+    assert!(
+        groups[2].error.is_some(),
+        "the stuck addon times out instead of blocking"
+    );
+}
