@@ -73,6 +73,9 @@ fn plays_pauses_seeks_and_reports_state() {
         Some("Referer: https://a.test/")
     );
 
+    // A file without chapters reports none (and doesn't fail).
+    assert!(player.chapters().is_empty());
+
     // The profile the adaptive renderer switches to must exist in this mpv.
     player.mpv().command("apply-profile", &["fast"]).unwrap();
     assert_eq!(player.state().quality, "default");

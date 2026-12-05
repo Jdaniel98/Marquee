@@ -335,3 +335,101 @@ async fn episode_art_from_tmdb() {
     c.tmdb_clear_key().unwrap();
     assert!(!c.tmdb_configured().unwrap());
 }
+
+#[tokio::test]
+async fn skip_segments_from_chapters_and_databases() {
+    use marquee_core::{SegmentKind, SegmentSource, Services};
+    use wiremock::matchers::query_param;
+
+    let tidb = MockServer::start().await;
+    Mock::given(path("/media"))
+        .and(query_param("imdb_id", "tt0903747"))
+        .and(query_param("season", "1"))
+        .and(query_param("episode", "2"))
+        .and(query_param("tvdb_episode_id", "349233"))
+        .and(query_param("duration_ms", "2905000"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "tvdb_id": 81189, "type": "tv", "season": 1, "episode": 2,
+            "intro": [{"start_ms": 314499, "end_ms": 331115}],
+            "credits": [{"start_ms": 2848491, "end_ms": null}]
+        })))
+        .expect(1)
+        .mount(&tidb)
+        .await;
+    let introdb = MockServer::start().await;
+    Mock::given(path("/segments"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "imdb_id": "tt0903747", "intro": {"start_ms": 1000, "end_ms": 2000},
+            "recap": {"start_ms": 0, "end_ms": 45000}, "outro": null
+        })))
+        .mount(&introdb)
+        .await;
+    let meta = MockServer::start().await;
+    json(
+        &meta,
+        "/manifest.json",
+        serde_json::json!({"id": "m", "version": "1", "name": "Meta",
+            "types": ["series"], "idPrefixes": ["tt"], "resources": ["meta"]}),
+    )
+    .await;
+    json(
+        &meta,
+        "/meta/series/tt0903747.json",
+        serde_json::json!({"meta": {"id": "tt0903747", "type": "series", "name": "Breaking Bad", "videos": [
+            {"id": "tt0903747:1:2", "name": "Cat's in the Bag...", "season": 1, "number": 2, "episode": 2, "tvdb_id": 349233}
+        ]}}),
+    )
+    .await;
+
+    let c = Core::in_memory_with(
+        ClientConfig {
+            allow_private_hosts: true,
+            ..ClientConfig::default()
+        },
+        Services {
+            theintrodb_api: tidb.uri(),
+            introdb_api: introdb.uri(),
+            ..Services::default()
+        },
+    )
+    .unwrap();
+    c.remove_addon(addon_client::CINEMETA_URL).unwrap();
+    c.install_addon(&meta.uri()).await.unwrap();
+
+    let q = marquee_core::SkipQuery {
+        kind: "series".into(),
+        meta_id: "tt0903747".into(),
+        season: Some(1),
+        episode: Some(2),
+        duration: Some(2905.0),
+    };
+    let segs = c.skip_segments(Some(&q), &[]).await;
+    let got: Vec<_> = segs.iter().map(|s| (s.kind, s.source)).collect();
+    assert_eq!(
+        got,
+        vec![
+            (SegmentKind::Recap, SegmentSource::IntroDb), // only IntroDB has a recap
+            (SegmentKind::Intro, SegmentSource::TheIntroDb),
+            (SegmentKind::Credits, SegmentSource::TheIntroDb),
+        ]
+    );
+
+    // Chapters in the file win for the types they mark; the lookup is cached.
+    let chapters = vec![("Opening".to_owned(), 300.0), ("Episode".to_owned(), 340.0)];
+    let segs = c.skip_segments(Some(&q), &chapters).await;
+    let intro = segs.iter().find(|s| s.kind == SegmentKind::Intro).unwrap();
+    assert_eq!(
+        (intro.source, intro.start, intro.end),
+        (SegmentSource::Chapters, 300.0, Some(340.0))
+    );
+
+    // Files that aren't a known title get chapter segments only.
+    assert_eq!(c.skip_segments(None, &chapters).await.len(), 1);
+
+    // Preferences round-trip.
+    let mut prefs = c.skip_prefs().unwrap();
+    assert!(!prefs.intro);
+    prefs.intro = true;
+    c.set_skip_prefs(prefs).unwrap();
+    assert!(c.skip_prefs().unwrap().intro);
+}

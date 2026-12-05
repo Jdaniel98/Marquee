@@ -120,6 +120,27 @@ export interface EpisodeArt {
   airDate: string | null;
 }
 
+/** Mirrors `marquee_core::Segment`. Times in seconds; `end: null` runs to the end. */
+export interface Segment {
+  kind: "intro" | "recap" | "credits" | "preview";
+  start: number;
+  end: number | null;
+  source: "chapters" | "theintrodb" | "introdb";
+}
+
+export interface SkipPrefs {
+  intro: boolean;
+  recap: boolean;
+}
+
+export interface SkipQuery {
+  kind: string;
+  metaId: string;
+  season: number | null;
+  episode: number | null;
+  duration: number | null;
+}
+
 /** Mirrors `marquee_core::UpNext`. */
 export interface UpNext {
   metaId: string;
@@ -193,6 +214,10 @@ export const api = {
 
   play: (url: string, item: PlayContext, headers: Record<string, string> = {}, fromStart = false) =>
     invoke<{ resumedAt: number | null }>("player_play", { req: { url, item, headers, fromStart } }),
+
+  skipSegments: (query: SkipQuery | null) => invoke<Segment[]>("skip_segments", { query }),
+  skipPrefs: () => invoke<SkipPrefs>("skip_prefs"),
+  setSkipPrefs: (prefs: SkipPrefs) => invoke<void>("set_skip_prefs", { prefs }),
 
   episodeArt: (metaId: string, season: number) => invoke<EpisodeArt[] | null>("episode_art", { metaId, season }),
   tmdbStatus: () => invoke<boolean>("tmdb_status"),

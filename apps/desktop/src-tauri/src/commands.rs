@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
 use marquee_core::{
-    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, StreamGroup,
-    TitleRef, UpNext,
+    CatalogRow, EpisodeArt, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, Segment, SkipPrefs,
+    SkipQuery, StreamGroup, TitleRef, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -317,6 +317,26 @@ pub fn playlist_remove(state: State<'_, AppState>, id: i64, meta_id: String) -> 
 #[tauri::command]
 pub fn playlist_reorder(state: State<'_, AppState>, id: i64, meta_ids: Vec<String>) -> CmdResult<()> {
     state.core()?.playlist_reorder(id, &meta_ids).map_err(err)
+}
+
+// ---------- Skip Engine ----------
+
+/// Skip segments for what's playing: the file's chapters, plus the online
+/// databases when `query` names a title. Call once the file has loaded.
+#[tauri::command]
+pub async fn skip_segments(state: State<'_, AppState>, query: Option<SkipQuery>) -> CmdResult<Vec<Segment>> {
+    let chapters = state.player()?.chapters();
+    Ok(state.core()?.skip_segments(query.as_ref(), &chapters).await)
+}
+
+#[tauri::command]
+pub fn skip_prefs(state: State<'_, AppState>) -> CmdResult<SkipPrefs> {
+    state.core()?.skip_prefs().map_err(err)
+}
+
+#[tauri::command]
+pub fn set_skip_prefs(state: State<'_, AppState>, prefs: SkipPrefs) -> CmdResult<()> {
+    state.core()?.set_skip_prefs(prefs).map_err(err)
 }
 
 // ---------- Artwork ----------

@@ -3,9 +3,11 @@ import { Hud } from "./components/Hud";
 import { Nav, type Tab } from "./components/Nav";
 import { PlayerView } from "./components/PlayerView";
 import { SourcePicker } from "./components/SourcePicker";
+import { SkipButton } from "./components/SkipButton";
 import { UpNextCard } from "./components/UpNextCard";
 import type { PlayContext, Progress } from "./lib/api";
 import { handleArrowNav } from "./lib/focus";
+import { useSkip } from "./lib/skip";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
@@ -119,9 +121,16 @@ export default function App() {
     setRefreshKey((k) => k + 1);
   }, []);
 
+  const skipCtl = useSkip({
+    fileKey: playing === null ? null : (nowPlaying?.context.videoId ?? `lab:${playing}`),
+    nowPlaying,
+    state,
+  });
+
   const upNext = useUpNext({
     nowPlaying,
     state,
+    creditsStart: skipCtl.creditsStart,
     onAdvance: useCallback(
       (np: NowPlaying) => {
         setNowPlaying(np);
@@ -174,6 +183,7 @@ export default function App() {
         h: () => setShowHud((v) => !v),
         b: () => setBlurStress((v) => !v),
         ".": () => player.command("frame-step"),
+        s: () => skipCtl.skip(),
         Escape: exitPlayer,
       };
       const act = actions[e.key];
@@ -184,7 +194,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer]);
+  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl]);
 
   if (playing !== null) {
     return (
@@ -199,10 +209,21 @@ export default function App() {
           onExit={exitPlayer}
         />
         {showHud && <Hud state={state} info={info} blurStress={blurStress} />}
+        {skipCtl.active && !upNext.next && (
+          <SkipButton
+            segment={skipCtl.active}
+            countdown={skipCtl.countdown}
+            prefs={skipCtl.prefs}
+            onSkip={skipCtl.skip}
+            onWatch={skipCtl.watch}
+            onToggleAlways={skipCtl.toggleAlways}
+          />
+        )}
         {upNext.next && (
           <UpNextCard
             next={upNext.next}
             countdown={upNext.countdown}
+            countdownTotal={upNext.countdownTotal}
             askStillWatching={upNext.askStillWatching}
             onPlay={upNext.play}
             onChooseSource={upNext.chooseSource}

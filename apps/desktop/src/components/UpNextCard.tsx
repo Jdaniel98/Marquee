@@ -5,6 +5,7 @@ interface Props {
   next: UpNext;
   /** Seconds until autoplay, or null when it won't autoplay. */
   countdown: number | null;
+  countdownTotal: number;
   /** After several autoplays in a row without input, ask first. */
   askStillWatching: boolean;
   onPlay: () => void;
@@ -15,7 +16,7 @@ interface Props {
 const COUNTDOWN_RADIUS = 15;
 const CIRCUMFERENCE = 2 * Math.PI * COUNTDOWN_RADIUS;
 
-export function UpNextCard({ next, countdown, askStillWatching, onPlay, onChooseSource, onDismiss }: Props) {
+export function UpNextCard({ next, countdown, countdownTotal, askStillWatching, onPlay, onChooseSource, onDismiss }: Props) {
   const v = next.video;
   const label = episodeLabel(v.season, v.episode);
   const art = v.thumbnail ?? next.background;
@@ -45,7 +46,7 @@ export function UpNextCard({ next, countdown, askStillWatching, onPlay, onChoose
                     strokeWidth="4"
                     strokeLinecap="round"
                     strokeDasharray={CIRCUMFERENCE}
-                    strokeDashoffset={CIRCUMFERENCE * (1 - countdown / 5)}
+                    strokeDashoffset={CIRCUMFERENCE * (1 - countdown / countdownTotal)}
                     transform="rotate(-90 18 18)"
                   />
                 </svg>

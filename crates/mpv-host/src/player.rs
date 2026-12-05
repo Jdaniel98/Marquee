@@ -323,6 +323,29 @@ impl Player {
     pub fn get_string(&self, name: &str) -> Option<String> {
         self.mpv.get_property::<String>(name).ok()
     }
+
+    /// The current file's chapters as (title, start in seconds), for the
+    /// Skip Engine. Capped at 200 so a malformed file can't stall this.
+    pub fn chapters(&self) -> Vec<(String, f64)> {
+        let count = self
+            .mpv
+            .get_property::<i64>("chapters")
+            .unwrap_or(0)
+            .clamp(0, 200);
+        (0..count)
+            .filter_map(|i| {
+                let time = self
+                    .mpv
+                    .get_property::<f64>(&format!("chapter-list/{i}/time"))
+                    .ok()?;
+                let title = self
+                    .mpv
+                    .get_property::<String>(&format!("chapter-list/{i}/title"))
+                    .unwrap_or_default();
+                Some((title, time))
+            })
+            .collect()
+    }
 }
 
 fn spawn_event_thread(

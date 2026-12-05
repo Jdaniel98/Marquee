@@ -111,6 +111,9 @@ pub struct Video {
     pub released: Option<String>,
     pub thumbnail: Option<String>,
     pub overview: Option<String>,
+    /// TVDB's episode id, which some addons (Cinemeta) include.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tvdb_id: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +137,8 @@ struct RawVideo {
     overview: Option<String>,
     #[serde(default, deserialize_with = "lenient_string")]
     description: Option<String>,
+    #[serde(default, deserialize_with = "lenient_u64")]
+    tvdb_id: Option<u64>,
 }
 
 impl From<RawVideo> for Video {
@@ -146,6 +151,7 @@ impl From<RawVideo> for Video {
             released: r.released,
             thumbnail: r.thumbnail,
             overview: r.overview.or(r.description),
+            tvdb_id: r.tvdb_id,
         }
     }
 }
@@ -163,6 +169,15 @@ fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Strin
 fn lenient_u32<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
     Ok(match serde_json::Value::deserialize(d)? {
         serde_json::Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    })
+}
+
+/// An id that may arrive as a number or a numeric string.
+fn lenient_u64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Number(n) => n.as_u64(),
         serde_json::Value::String(s) => s.trim().parse().ok(),
         _ => None,
     })

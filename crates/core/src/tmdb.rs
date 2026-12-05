@@ -82,18 +82,6 @@ pub(crate) struct TmdbCache {
     seasons: Mutex<SeasonCache>,
 }
 
-pub(crate) struct TmdbConfig {
-    pub api: String,
-}
-
-impl Default for TmdbConfig {
-    fn default() -> Self {
-        Self {
-            api: DEFAULT_API.to_owned(),
-        }
-    }
-}
-
 fn key_from_env() -> Option<String> {
     std::env::var("MARQUEE_TMDB_KEY")
         .ok()
@@ -146,7 +134,7 @@ impl Core {
     }
 
     async fn tmdb_get<T: serde::de::DeserializeOwned>(&self, key: &str, path: &str) -> Result<T> {
-        let mut url = url::Url::parse(&format!("{}{}", self.inner.tmdb.api, path))
+        let mut url = url::Url::parse(&format!("{}{}", self.inner.services.tmdb_api, path))
             .map_err(|e| Error::Invalid(format!("TMDB URL: {e}")))?;
         // v4 read access tokens are long JWTs sent as a bearer token; v3
         // API keys are 32 hex characters sent as a query parameter.

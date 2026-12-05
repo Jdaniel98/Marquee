@@ -1652,3 +1652,92 @@ button:disabled {
   font-size: 14px;
   color: var(--text-2);
 }
+
+/* ---------- Skip ---------- */
+
+.skip {
+  position: fixed;
+  right: 28px;
+  bottom: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 75;
+  animation: slide 0.3s var(--ease);
+}
+.skip-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 20px 0 24px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s var(--ease);
+}
+.skip-btn:hover {
+  transform: scale(1.03);
+}
+.skip-btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.skip-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.12);
+  transform-origin: left center;
+}
+.skip-label,
+.skip-btn svg {
+  position: relative;
+}
+.skip-secondary {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(20, 20, 24, 0.7);
+  font-size: 13px;
+}
+.skip-always {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.7);
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.switch.small {
+  width: 34px;
+  height: 20px;
+  margin: 0;
+}
+.switch.small span::after {
+  width: 14px;
+  height: 14px;
+}
+.switch.small input:checked + span::after {
+  transform: translateX(14px);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}

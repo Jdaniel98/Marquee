@@ -15,8 +15,10 @@ export interface NowPlaying {
 const PREFETCH_SECS = 60;
 /** Show the Up Next card this long before the end. */
 const SHOW_SECS = 30;
-/** Countdown after the episode ends before the next one starts. */
+/** Countdown before the next episode starts: shorter once the episode has
+ * ended, longer when it starts at the credits so the viewer can react. */
 export const COUNTDOWN_SECS = 5;
+export const CREDITS_COUNTDOWN_SECS = 10;
 /** Autoplays in a row without any input before asking "Still watching?". */
 const STILL_WATCHING_AFTER = 3;
 /** Shorter than this and it isn't treated as an episode (trailers, clips). */
@@ -46,9 +48,11 @@ interface Options {
   onChooseSource: (kind: string, context: PlayContext, heading: string) => void;
   onStop: () => void;
   onError: (message: string) => void;
+  /** Where the end credits start, from the Skip Engine, if known. */
+  creditsStart: number | null;
 }
 
-export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop, onError }: Options) {
+export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop, onError, creditsStart }: Options) {
   const [next, setNext] = useState<UpNext | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -61,6 +65,8 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
   const isEpisode = nowPlaying?.context.season != null;
   const remaining = state.duration != null && state.position != null ? state.duration - state.position : null;
   const longEnough = (state.duration ?? 0) >= MIN_EPISODE_SECS;
+  const inCredits = creditsStart != null && state.position != null && state.position >= creditsStart;
+  const nearCredits = creditsStart != null && state.position != null && state.position >= creditsStart - 30;
 
   // New video: start over.
   useEffect(() => {
@@ -86,7 +92,8 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
 
   // Prefetch the next episode and a matching source a minute before the end.
   useEffect(() => {
-    if (!nowPlaying || !isEpisode || !longEnough || remaining == null || remaining > PREFETCH_SECS) return;
+    if (!nowPlaying || !isEpisode || !longEnough || remaining == null) return;
+    if (remaining > PREFETCH_SECS && !nearCredits) return;
     if (fetchedFor.current === nowPlaying.context.videoId) return;
     fetchedFor.current = nowPlaying.context.videoId;
     const forVideo = nowPlaying.context.videoId;
@@ -96,11 +103,13 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
         if (fetchedFor.current === forVideo) setNext(n);
       })
       .catch(() => {});
-  }, [nowPlaying, isEpisode, longEnough, remaining]);
+  }, [nowPlaying, isEpisode, longEnough, remaining, nearCredits]);
 
   const askStillWatching = streakSnapshot >= STILL_WATCHING_AFTER;
-  const show = next !== null && !dismissed && (state.ended || (remaining != null && remaining <= SHOW_SECS));
-  const autoplay = show && state.ended && next?.stream != null && !askStillWatching;
+  const show = next !== null && !dismissed && (state.ended || inCredits || (remaining != null && remaining <= SHOW_SECS));
+  // Count down from the start of the credits when known, else from the end.
+  const autoplay = show && (state.ended || inCredits) && next?.stream != null && !askStillWatching;
+  const total = state.ended ? COUNTDOWN_SECS : CREDITS_COUNTDOWN_SECS;
 
   const play = useCallback(
     async (auto: boolean) => {
@@ -129,9 +138,9 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
       return;
     }
     const start = performance.now();
-    setCountdown(COUNTDOWN_SECS);
+    setCountdown(total);
     const t = window.setInterval(() => {
-      const left = COUNTDOWN_SECS - (performance.now() - start) / 1000;
+      const left = total - (performance.now() - start) / 1000;
       if (left <= 0) {
         window.clearInterval(t);
         setCountdown(0);
@@ -141,6 +150,9 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
       }
     }, 100);
     return () => window.clearInterval(t);
+    // `total` is read at start; restarting when the episode ends mid-countdown
+    // would only delay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoplay, play]);
 
   const chooseSource = useCallback(() => {
@@ -157,6 +169,7 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
   return {
     next: show ? next : null,
     countdown: autoplay ? countdown : null,
+    countdownTotal: total,
     askStillWatching,
     play: () => play(false),
     chooseSource,

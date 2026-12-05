@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Puzzle } from "../components/icons";
-import { api, type InstalledAddon } from "../lib/api";
+import { api, type InstalledAddon, type SkipPrefs } from "../lib/api";
 
 function resourceNames(a: InstalledAddon): string[] {
   const labels: Record<string, string> = { catalog: "Catalogs", meta: "Details", stream: "Streams", subtitles: "Subtitles" };
@@ -8,6 +8,41 @@ function resourceNames(a: InstalledAddon): string[] {
     .map((r) => (typeof r === "string" ? r : r.name))
     .map((r) => labels[r])
     .filter(Boolean);
+}
+
+/** Skip Engine preferences. */
+function PlaybackSettings() {
+  const [prefs, setPrefs] = useState<SkipPrefs | null>(null);
+  useEffect(() => {
+    api.skipPrefs().then(setPrefs).catch(() => {});
+  }, []);
+  const toggle = (kind: keyof SkipPrefs) => {
+    if (!prefs) return;
+    const next = { ...prefs, [kind]: !prefs[kind] };
+    setPrefs(next);
+    api.setSkipPrefs(next).catch(() => setPrefs(prefs));
+  };
+  return (
+    <section className="settings-section">
+      <h2>Playback</h2>
+      <p className="page-lede left">
+        Marquee finds intros, recaps and credits from chapter markers in the file and from the community databases TheIntroDB
+        and IntroDB. A Skip button appears during each; turn these on to skip without asking.
+      </p>
+      {(["intro", "recap"] as const).map((kind) => (
+        <label key={kind} className="setting-row">
+          <span>
+            <b>Always skip {kind === "intro" ? "intros" : "recaps"}</b>
+            <span className="muted"> · after a 3-second countdown you can cancel</span>
+          </span>
+          <span className="switch">
+            <input type="checkbox" checked={prefs?.[kind] ?? false} disabled={!prefs} onChange={() => toggle(kind)} />
+            <span />
+          </span>
+        </label>
+      ))}
+    </section>
+  );
 }
 
 /** TMDB key for full-resolution episode stills, runtimes and air dates. */
@@ -203,6 +238,7 @@ export function Addons({ onChanged }: { onChanged: () => void }) {
       </ul>
       {addons?.length === 0 && <p className="muted">No addons installed.</p>}
 
+      <PlaybackSettings />
       <ArtworkSettings />
     </main>
   );
