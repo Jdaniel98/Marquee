@@ -79,4 +79,4 @@ The architecture holds: video under a transparent webview, controls and stats on
 
 Result: on that Mac the renderer's default settings are the bottleneck, not the architecture. Marquee now starts Intel Macs on `fast`, uses mpv's defaults on Apple silicon, and steps down to `fast` by itself after 10 dropped frames in a 5-second window (ignoring the first 3 seconds). Apple silicon is untested so far.
 
-**Decision:** _pending_ (embedded looks viable; confirm drops stay flat, then test on Apple silicon) (embedded / wid / glued window / IPC)
+**Decision (2026-12-05): embedded.** The libmpv render API drawing into an NSView beneath the transparent webview is the video path for Marquee. Quality adapts to the GPU as described above. Open follow-ups, not blockers: a run on Apple silicon, a 10-minute drop check, and whether `wid` mode keeps HDR highlights. (embedded / wid / glued window / IPC)
