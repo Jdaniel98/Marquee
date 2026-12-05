@@ -1,0 +1,9 @@
+{
+ "streams": [
+  {
+   "url": "https://repo.jellyfin.org/test-videos/SDR/HEVC%208bit/Test%20Jellyfin%204K%20HEVC%208bit%2040M.mp4",
+   "name": "Open Movies\n4K",
+   "description": "Jellyfin test clip · HEVC 8-bit · SDR · 40 Mbps"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "metas": [
+  {
+   "id": "mqblender",
+   "type": "series",
+   "name": "Blender Open Movies",
+   "poster": "https://images.metahub.space/poster/medium/tt1727587/img",
+   "background": "https://images.metahub.space/background/medium/tt2285752/img",
+   "releaseInfo": "2006–2012",
+   "description": "The Blender Foundation's open movies as one series, for testing Up Next, autoplay and resume."
+  }
+ ]
+}

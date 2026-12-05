@@ -1,0 +1,49 @@
+{
+ "meta": {
+  "id": "mqblender",
+  "type": "series",
+  "name": "Blender Open Movies",
+  "description": "The Blender Foundation's open movies as one series, for testing Up Next, autoplay and resume.",
+  "poster": "https://images.metahub.space/poster/medium/tt1727587/img",
+  "background": "https://images.metahub.space/background/medium/tt2285752/img",
+  "releaseInfo": "2006–2012",
+  "genres": [
+   "Animation",
+   "Short"
+  ],
+  "videos": [
+   {
+    "id": "mqblender-s1e1",
+    "title": "Elephants Dream",
+    "season": 1,
+    "episode": 1,
+    "thumbnail": "https://images.metahub.space/background/medium/tt0807840/img",
+    "overview": "Elephants Dream, a Blender Foundation open movie."
+   },
+   {
+    "id": "mqblender-s1e2",
+    "title": "Big Buck Bunny",
+    "season": 1,
+    "episode": 2,
+    "thumbnail": "https://images.metahub.space/background/medium/tt1254207/img",
+    "overview": "Big Buck Bunny, a Blender Foundation open movie."
+   },
+   {
+    "id": "mqblender-s1e3",
+    "title": "Sintel",
+    "season": 1,
+    "episode": 3,
+    "thumbnail": "https://images.metahub.space/background/medium/tt1727587/img",
+    "overview": "Sintel, a Blender Foundation open movie."
+   },
+   {
+    "id": "mqblender-s1e4",
+    "title": "Tears of Steel",
+    "season": 1,
+    "episode": 4,
+    "thumbnail": "https://images.metahub.space/background/medium/tt2285752/img",
+    "overview": "Tears of Steel, a Blender Foundation open movie."
+   }
+  ]
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "id": "org.marquee.openmovies",
+ "version": "1.0.0",
+ "name": "Marquee Open Movies",
+ "description": "Free, legal test streams: Blender's open movies and Jellyfin's 4K HDR and Dolby Vision test clips.",
+ "types": [
+  "movie",
+  "series"
+ ],
+ "resources": [
+  "catalog",
+  {
+   "name": "meta",
+   "types": [
+    "movie",
+    "series"
+   ],
+   "idPrefixes": [
+    "mq"
+   ]
+  },
+  {
+   "name": "stream",
+   "types": [
+    "movie",
+    "series"
+   ],
+   "idPrefixes": [
+    "tt",
+    "mq"
+   ]
+  }
+ ],
+ "catalogs": [
+  {
+   "type": "movie",
+   "id": "open",
+   "name": "Open Movies"
+  },
+  {
+   "type": "movie",
+   "id": "clips",
+   "name": "Test Clips"
+  },
+  {
+   "type": "series",
+   "id": "open",
+   "name": "Open Movies"
+  }
+ ],
+ "behaviorHints": {
+  "configurable": false
+ }
+}

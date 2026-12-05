@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use addon_client::{Meta, MetaPreview, Stream, StreamKind};
+use addon_client::{AddonError, Meta, MetaPreview, Stream, StreamKind};
 use serde::Serialize;
 use tokio::task::JoinSet;
 
@@ -282,6 +282,9 @@ impl Core {
             let Ok((addon, res)) = joined else { continue };
             let group = match res {
                 Ok(Ok(r)) => build_group(&addon, r.streams),
+                // Static addons (plain JSON files) answer 404 for titles they
+                // don't carry. That means "no sources here", not a failure.
+                Ok(Err(AddonError::Status(404))) => build_group(&addon, vec![]),
                 Ok(Err(e)) => StreamGroup {
                     error: Some(e.to_string()),
                     ..build_group(&addon, vec![])

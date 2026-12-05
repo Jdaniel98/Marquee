@@ -1,0 +1,11 @@
+{
+ "meta": {
+  "id": "mqclip-dv",
+  "type": "movie",
+  "name": "4K Dolby Vision test clip",
+  "description": "Jellyfin test clip · Dolby Vision profile 8.1 (HDR10 fallback)",
+  "genres": [
+   "Test"
+  ]
+ }
+}

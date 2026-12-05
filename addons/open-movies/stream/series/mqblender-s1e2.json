@@ -1,0 +1,12 @@
+{
+ "streams": [
+  {
+   "url": "https://storage.googleapis.com/androiddevelopers/samples_assets/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+   "name": "Open Movies\n720p",
+   "description": "MP4 · Google sample bucket",
+   "behaviorHints": {
+    "bingeGroup": "openmovies-720p"
+   }
+  }
+ ]
+}

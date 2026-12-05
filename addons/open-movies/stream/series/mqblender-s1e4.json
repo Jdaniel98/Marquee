@@ -1,0 +1,20 @@
+{
+ "streams": [
+  {
+   "url": "https://download.blender.org/demo/movies/ToS/ToS-4k-1920.mov",
+   "name": "Open Movies\n1080p",
+   "description": "blender.org",
+   "behaviorHints": {
+    "bingeGroup": "openmovies-1080p"
+   }
+  },
+  {
+   "url": "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",
+   "name": "Open Movies\n720p",
+   "description": "MP4 · Google sample bucket",
+   "behaviorHints": {
+    "bingeGroup": "openmovies-720p"
+   }
+  }
+ ]
+}

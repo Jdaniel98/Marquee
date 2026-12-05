@@ -180,6 +180,40 @@ async fn streams_arrive_per_addon_fastest_first() {
 }
 
 #[tokio::test]
+async fn static_addon_404_means_no_sources_not_an_error() {
+    let c = core();
+    // Only serves tt1, so tt2 gets wiremock's default 404, as a static
+    // addon hosted on GitHub would.
+    let static_addon = stream_addon("Static", 0, serde_json::json!({"streams": []})).await;
+    let broken = MockServer::start().await;
+    json(
+        &broken,
+        "/manifest.json",
+        serde_json::json!({
+            "id": "broken", "version": "1", "name": "Broken",
+            "types": ["movie"], "idPrefixes": ["tt"], "resources": ["stream"]
+        }),
+    )
+    .await;
+    Mock::given(path("/stream/movie/tt2.json"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&broken)
+        .await;
+    c.install_addon(&static_addon.uri()).await.unwrap();
+    c.install_addon(&broken.uri()).await.unwrap();
+
+    let seen = Arc::new(Mutex::new(vec![]));
+    let sink = seen.clone();
+    c.streams("movie", "tt2", move |g| sink.lock().unwrap().push(g))
+        .await
+        .unwrap();
+    let groups = seen.lock().unwrap();
+    let by = |n: &str| groups.iter().find(|g| g.addon_name == n).unwrap();
+    assert!(by("Static").error.is_none() && by("Static").items.is_empty());
+    assert!(by("Broken").error.is_some(), "real failures still show");
+}
+
+#[tokio::test]
 async fn up_next_keeps_the_same_source() {
     let c = core();
     let meta = MockServer::start().await;

@@ -1,0 +1,14 @@
+{
+ "streams": [
+  {
+   "url": "https://storage.googleapis.com/androiddevelopers/samples_assets/gtv-videos-bucket/sample/ElephantsDream.mp4",
+   "name": "Open Movies\n720p",
+   "description": "MP4 · H.264 · Google sample bucket"
+  },
+  {
+   "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+   "name": "Open Movies\n720p",
+   "description": "MP4 · H.264 · old Google bucket (fallback)"
+  }
+ ]
+}

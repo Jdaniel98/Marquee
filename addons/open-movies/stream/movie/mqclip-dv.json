@@ -1,0 +1,9 @@
+{
+ "streams": [
+  {
+   "url": "https://repo.jellyfin.org/test-videos/HDR/Dolby%20Vision/Test%20Jellyfin%204K%20DV%20P8.1.mp4",
+   "name": "Open Movies\n4K DV",
+   "description": "Jellyfin test clip · Dolby Vision profile 8.1 (HDR10 fallback)"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "streams": [
+  {
+   "url": "https://repo.jellyfin.org/test-videos/HDR/HDR10/HEVC/Test%20Jellyfin%204K%20HEVC%20HDR10%2040M.mp4",
+   "name": "Open Movies\n4K HDR",
+   "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · 40 Mbps · 30 s"
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "streams": [
+  {
+   "url": "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+   "name": "Open Movies\n1080p",
+   "description": "blender.org",
+   "behaviorHints": {
+    "bingeGroup": "openmovies-1080p"
+   }
+  },
+  {
+   "url": "https://storage.googleapis.com/androiddevelopers/samples_assets/gtv-videos-bucket/sample/Sintel.mp4",
+   "name": "Open Movies\n720p",
+   "description": "MP4 · Google sample bucket",
+   "behaviorHints": {
+    "bingeGroup": "openmovies-720p"
+   }
+  }
+ ]
+}
