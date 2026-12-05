@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use addon_client::{Meta, MetaPreview};
-use marquee_core::{CatalogRow, InstalledAddon, Progress, StreamGroup, UpNext};
+use marquee_core::{
+    CatalogRow, InstalledAddon, Memberships, Playlist, Progress, SavedTitle, StreamGroup, TitleRef, UpNext,
+};
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -222,6 +224,98 @@ pub async fn up_next(
 #[tauri::command]
 pub fn continue_watching(state: State<'_, AppState>) -> CmdResult<Vec<Progress>> {
     state.core()?.continue_watching(20).map_err(err)
+}
+
+#[tauri::command]
+pub fn dismiss_continue(state: State<'_, AppState>, meta_id: String) -> CmdResult<()> {
+    state.core()?.dismiss_continue(&meta_id).map_err(err)
+}
+
+// ---------- Library ----------
+
+#[tauri::command]
+pub fn library_list(state: State<'_, AppState>) -> CmdResult<Vec<SavedTitle>> {
+    state.core()?.library().map_err(err)
+}
+
+#[tauri::command]
+pub fn library_add(state: State<'_, AppState>, title: TitleRef) -> CmdResult<()> {
+    state.core()?.library_add(&title).map_err(err)
+}
+
+#[tauri::command]
+pub fn library_remove(state: State<'_, AppState>, meta_id: String) -> CmdResult<()> {
+    state.core()?.library_remove(&meta_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn memberships(state: State<'_, AppState>, meta_id: String) -> CmdResult<Memberships> {
+    state.core()?.memberships(&meta_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn playlists_list(state: State<'_, AppState>) -> CmdResult<Vec<Playlist>> {
+    state.core()?.playlists().map_err(err)
+}
+
+#[derive(Serialize)]
+pub struct PlaylistDetails {
+    playlist: Playlist,
+    items: Vec<SavedTitle>,
+}
+
+#[tauri::command]
+pub fn playlist_get(state: State<'_, AppState>, id: i64) -> CmdResult<PlaylistDetails> {
+    let core = state.core()?;
+    Ok(PlaylistDetails {
+        playlist: core.playlist(id).map_err(err)?,
+        items: core.playlist_items(id).map_err(err)?,
+    })
+}
+
+#[tauri::command]
+pub fn playlist_create(
+    state: State<'_, AppState>,
+    name: String,
+    description: Option<String>,
+) -> CmdResult<Playlist> {
+    state
+        .core()?
+        .playlist_create(&name, description.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn playlist_update(
+    state: State<'_, AppState>,
+    id: i64,
+    name: String,
+    description: Option<String>,
+) -> CmdResult<()> {
+    state
+        .core()?
+        .playlist_update(id, &name, description.as_deref())
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn playlist_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    state.core()?.playlist_delete(id).map_err(err)
+}
+
+#[tauri::command]
+pub fn playlist_add(state: State<'_, AppState>, id: i64, title: TitleRef) -> CmdResult<()> {
+    state.core()?.playlist_add(id, &title).map_err(err)
+}
+
+#[tauri::command]
+pub fn playlist_remove(state: State<'_, AppState>, id: i64, meta_id: String) -> CmdResult<()> {
+    state.core()?.playlist_remove(id, &meta_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn playlist_reorder(state: State<'_, AppState>, id: i64, meta_ids: Vec<String>) -> CmdResult<()> {
+    state.core()?.playlist_reorder(id, &meta_ids).map_err(err)
 }
 
 // ---------- Addons ----------

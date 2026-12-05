@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Close } from "../components/icons";
 import { CatalogShelf } from "../components/Row";
 import { api, episodeLabel, type CatalogRow, type Progress } from "../lib/api";
 import type { MetaPreview } from "../lib/player";
@@ -48,7 +49,8 @@ export function Home({ onOpen, onResume, onAddons }: Props) {
             <h2>Continue Watching</h2>
             <div className="poster-row" data-row>
               {resume.map((p) => (
-                <button key={p.videoId} className="resume-card" data-focusable onClick={() => onResume(p)}>
+                <div key={p.videoId} className="resume-wrap">
+                <button className="resume-card" data-focusable onClick={() => onResume(p)}>
                   <div className="resume-art" style={p.background ? { backgroundImage: `url(${p.background})` } : undefined}>
                     {!p.background && <span>{p.name}</span>}
                   </div>
@@ -60,6 +62,17 @@ export function Home({ onOpen, onResume, onAddons }: Props) {
                     <span>{episodeLabel(p.season, p.episode) ?? `${Math.round((p.duration - p.position) / 60)} min left`}</span>
                   </div>
                 </button>
+                <button
+                  className="resume-dismiss icon-btn small"
+                  aria-label={`Remove ${p.name} from Continue Watching`}
+                  onClick={() => {
+                    setResume((list) => list.filter((x) => x.metaId !== p.metaId));
+                    api.dismissContinue(p.metaId).catch(() => {});
+                  }}
+                >
+                  <Close width={14} height={14} />
+                </button>
+                </div>
               ))}
             </div>
           </section>

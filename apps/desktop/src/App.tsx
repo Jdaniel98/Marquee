@@ -12,11 +12,14 @@ import { Addons } from "./screens/Addons";
 import { Detail } from "./screens/Detail";
 import { Home } from "./screens/Home";
 import { Lab } from "./screens/Lab";
+import { Library } from "./screens/Library";
+import { PlaylistScreen } from "./screens/PlaylistScreen";
 import { Search } from "./screens/Search";
 
 type Screen =
   | { name: Tab }
-  | { name: "detail"; kind: string; id: string; preview?: MetaPreview };
+  | { name: "detail"; kind: string; id: string; preview?: MetaPreview }
+  | { name: "playlist"; id: number };
 
 interface Picking {
   kind: string;
@@ -37,7 +40,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const screen = stack[stack.length - 1];
-  const tab: Tab | null = screen.name === "detail" ? null : screen.name;
+  const tab: Tab | null = screen.name === "detail" ? null : screen.name === "playlist" ? "library" : screen.name;
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -224,6 +227,20 @@ export default function App() {
         <>
           {screen.name === "home" && <Home key={refreshKey} onOpen={open} onResume={resume} onAddons={() => goTab("addons")} />}
           {screen.name === "search" && <Search onOpen={open} />}
+          {screen.name === "library" && (
+            <Library key={refreshKey} onOpen={open} onOpenPlaylist={(id) => push({ name: "playlist", id })} />
+          )}
+          {screen.name === "playlist" && (
+            <PlaylistScreen
+              key={`${screen.id}:${refreshKey}`}
+              id={screen.id}
+              onOpen={open}
+              onDeleted={() => {
+                back();
+                setRefreshKey((k) => k + 1);
+              }}
+            />
+          )}
           {screen.name === "addons" && <Addons onChanged={() => setRefreshKey((k) => k + 1)} />}
           {screen.name === "lab" && <Lab info={info} onPlay={playLab} />}
           {screen.name === "detail" && (

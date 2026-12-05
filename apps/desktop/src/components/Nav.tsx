@@ -1,10 +1,11 @@
-import { Beaker, Chevron, Home, Puzzle, Search } from "./icons";
+import { Beaker, Bookmark, Chevron, Home, Puzzle, Search } from "./icons";
 
-export type Tab = "home" | "search" | "addons" | "lab";
+export type Tab = "home" | "search" | "library" | "addons" | "lab";
 
 const TABS: { id: Tab; label: string; Icon: typeof Home }[] = [
   { id: "home", label: "Home", Icon: Home },
   { id: "search", label: "Search", Icon: Search },
+  { id: "library", label: "Library", Icon: Bookmark },
   { id: "addons", label: "Addons", Icon: Puzzle },
   { id: "lab", label: "Lab", Icon: Beaker },
 ];

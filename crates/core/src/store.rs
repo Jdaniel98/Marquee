@@ -299,7 +299,7 @@ impl Core {
                 poster = excluded.poster, background = excluded.background,
                 season = excluded.season, episode = excluded.episode,
                 position = excluded.position, duration = excluded.duration,
-                finished = excluded.finished, updated_at = excluded.updated_at",
+                finished = excluded.finished, updated_at = excluded.updated_at, dismissed = 0",
             params![
                 u.video_id,
                 u.meta_id,
@@ -345,7 +345,7 @@ impl Core {
         let conn = self.db().conn();
         let mut stmt = conn.prepare(&format!(
             "{SELECT_PROGRESS} p
-             WHERE finished = 0 AND position >= ?1
+             WHERE finished = 0 AND dismissed = 0 AND position >= ?1
                AND p.rowid = (SELECT q.rowid FROM progress q WHERE q.meta_id = p.meta_id
                               ORDER BY q.updated_at DESC, q.rowid DESC LIMIT 1)
              ORDER BY updated_at DESC, rowid DESC
@@ -354,6 +354,15 @@ impl Core {
         Ok(stmt
             .query_map(params![MIN_RESUME_SECS, limit as i64], row_to_progress)?
             .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Hide a title from Continue Watching. Its progress is kept, so
+    /// playing it again resumes and brings it back.
+    pub fn dismiss_continue(&self, meta_id: &str) -> Result<()> {
+        self.db()
+            .conn()
+            .execute("UPDATE progress SET dismissed = 1 WHERE meta_id = ?1", [meta_id])?;
+        Ok(())
     }
 
     pub fn clear_progress(&self, meta_id: &str) -> Result<()> {
@@ -454,6 +463,13 @@ mod tests {
         );
         assert!(c.progress("c:1:1").unwrap().unwrap().finished);
         assert_eq!(c.progress_for_meta("a").unwrap().len(), 2);
+
+        // Hiding a title keeps its progress; watching again brings it back.
+        c.dismiss_continue("a").unwrap();
+        assert!(c.continue_watching(10).unwrap().is_empty());
+        assert!(c.progress("a:1:2").unwrap().is_some());
+        c.save_progress(&update("a:1:2", "a", 950.0)).unwrap();
+        assert_eq!(c.continue_watching(10).unwrap().len(), 1);
     }
 
     #[test]

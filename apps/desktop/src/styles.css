@@ -1255,3 +1255,268 @@ button:disabled {
 .countdown {
   margin-left: -4px;
 }
+
+/* ---------- Library ---------- */
+
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 18px;
+  padding: 16px 0 8px;
+}
+.poster-grid .poster {
+  width: 100%;
+}
+.empty-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0;
+  color: var(--text-3);
+  font-size: 14px;
+}
+.playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 22px;
+  padding: 16px 0 48px;
+}
+.playlist-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.playlist-card b {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.playlist-card > span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.playlist-card input {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  outline: none;
+  user-select: text;
+}
+.mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  aspect-ratio: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
+}
+.mosaic img,
+.mosaic span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.04);
+}
+.mosaic.empty {
+  display: grid;
+  place-items: center;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-3);
+  box-shadow: none;
+}
+.playlist-card:hover .mosaic,
+.playlist-card:focus-visible .mosaic {
+  transform: scale(1.04) translateY(-3px);
+  box-shadow: 0 22px 40px rgba(0, 0, 0, 0.55);
+}
+.playlist-card:focus-visible {
+  outline: none;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.playlist-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  margin-bottom: 32px;
+}
+.playlist-head .mosaic {
+  width: 200px;
+  flex: none;
+}
+.playlist-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.page-lede.left {
+  margin: 8px 0;
+}
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+}
+.edit-form input,
+.edit-form textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  outline: none;
+  resize: vertical;
+  user-select: text;
+  font: inherit;
+  color: inherit;
+}
+.edit-form input {
+  font-size: 24px;
+  font-weight: 700;
+}
+.editable-item {
+  position: relative;
+}
+.item-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.editable-item:hover .item-tools,
+.editable-item:focus-within .item-tools {
+  opacity: 1;
+}
+.icon-btn.small {
+  width: 30px;
+  height: 30px;
+}
+
+/* ---------- Save controls ---------- */
+
+.save-controls {
+  position: relative;
+  display: flex;
+  gap: 10px;
+}
+.btn.on {
+  background: rgba(255, 255, 255, 0.18);
+}
+.btn.icon-only {
+  padding: 0 14px;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 300px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(28, 28, 32, 0.97);
+  z-index: 85;
+  animation: fade 0.15s var(--ease);
+}
+.menu .eyebrow {
+  margin: 2px 6px 8px;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.check.on {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+.menu-new {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.menu-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  outline: none;
+  user-select: text;
+}
+
+/* Continue Watching remove button */
+.resume-wrap {
+  position: relative;
+  flex: none;
+}
+.resume-dismiss {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.resume-wrap:hover .resume-dismiss,
+.resume-wrap:focus-within .resume-dismiss {
+  opacity: 1;
+}
+.resume-dismiss:hover {
+  background: rgba(0, 0, 0, 0.8);
+}

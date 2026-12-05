@@ -121,6 +121,38 @@ export interface UpNext {
   stream: { addonUrl: string; addonName: string; item: StreamItem } | null;
 }
 
+/** Mirrors `marquee_core::TitleRef`: a title as the library stores it. */
+export interface TitleRef {
+  metaId: string;
+  kind: string;
+  name: string;
+  poster?: string | null;
+  background?: string | null;
+  releaseInfo?: string | null;
+}
+
+export interface SavedTitle extends TitleRef {
+  addedAt: number;
+}
+
+export interface Playlist {
+  id: number;
+  name: string;
+  description: string | null;
+  count: number;
+  posters: string[];
+  updatedAt: number;
+}
+
+export interface Memberships {
+  inLibrary: boolean;
+  playlistIds: number[];
+}
+
+export function titleRefFromMeta(m: { id: string; type: string; name: string; poster?: string | null; background?: string | null; releaseInfo?: string | null }): TitleRef {
+  return { metaId: m.id, kind: m.type, name: m.name, poster: m.poster, background: m.background, releaseInfo: m.releaseInfo };
+}
+
 /** What the player needs to save progress against a title. */
 export interface PlayContext {
   videoId: string;
@@ -152,6 +184,21 @@ export const api = {
 
   play: (url: string, item: PlayContext, headers: Record<string, string> = {}, fromStart = false) =>
     invoke<{ resumedAt: number | null }>("player_play", { req: { url, item, headers, fromStart } }),
+
+  dismissContinue: (metaId: string) => invoke<void>("dismiss_continue", { metaId }),
+
+  library: () => invoke<SavedTitle[]>("library_list"),
+  libraryAdd: (title: TitleRef) => invoke<void>("library_add", { title }),
+  libraryRemove: (metaId: string) => invoke<void>("library_remove", { metaId }),
+  memberships: (metaId: string) => invoke<Memberships>("memberships", { metaId }),
+  playlists: () => invoke<Playlist[]>("playlists_list"),
+  playlist: (id: number) => invoke<{ playlist: Playlist; items: SavedTitle[] }>("playlist_get", { id }),
+  playlistCreate: (name: string, description?: string | null) => invoke<Playlist>("playlist_create", { name, description }),
+  playlistUpdate: (id: number, name: string, description?: string | null) => invoke<void>("playlist_update", { id, name, description }),
+  playlistDelete: (id: number) => invoke<void>("playlist_delete", { id }),
+  playlistAdd: (id: number, title: TitleRef) => invoke<void>("playlist_add", { id, title }),
+  playlistRemove: (id: number, metaId: string) => invoke<void>("playlist_remove", { id, metaId }),
+  playlistReorder: (id: number, metaIds: string[]) => invoke<void>("playlist_reorder", { id, metaIds }),
 
   addons: () => invoke<InstalledAddon[]>("addons_list"),
   installAddon: (url: string) => invoke<InstalledAddon>("addon_install", { url }),

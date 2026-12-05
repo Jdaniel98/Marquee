@@ -38,6 +38,38 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     );
     ",
+    // 2: library, playlists, hiding titles from Continue Watching
+    "
+    CREATE TABLE titles (
+        meta_id      TEXT PRIMARY KEY,
+        kind         TEXT NOT NULL,
+        name         TEXT NOT NULL,
+        poster       TEXT,
+        background   TEXT,
+        release_info TEXT,
+        updated_at   INTEGER NOT NULL
+    );
+    CREATE TABLE library (
+        meta_id  TEXT PRIMARY KEY REFERENCES titles (meta_id),
+        added_at INTEGER NOT NULL
+    );
+    CREATE TABLE playlists (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL,
+        description TEXT,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE TABLE playlist_items (
+        playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
+        meta_id     TEXT NOT NULL REFERENCES titles (meta_id),
+        position    INTEGER NOT NULL,
+        added_at    INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, meta_id)
+    );
+    CREATE INDEX playlist_items_by_title ON playlist_items (meta_id);
+    ALTER TABLE progress ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 /// The local SQLite database. One connection behind a mutex: Marquee's

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Play, Star } from "../components/icons";
-import { api, episodeLabel, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
+import { SaveControls } from "../components/SaveControls";
+import { api, episodeLabel, titleRefFromMeta, type Meta, type PlayContext, type Progress, type Video } from "../lib/api";
 import { formatTime, type MetaPreview } from "../lib/player";
 
 interface Props {
@@ -130,6 +131,7 @@ export function Detail({ kind, id, preview, refreshKey, onChooseSource }: Props)
           <button className="btn primary big" data-focusable onClick={primary} disabled={!meta} autoFocus>
             <Play width={18} height={18} /> {resumeLabel ?? (isSeries ? "Play first episode" : "Play")}
           </button>
+          {meta && <SaveControls title={titleRefFromMeta(meta)} />}
         </div>
         {error && <p className="sheet-error">{error}</p>}
       </section>

@@ -10,6 +10,7 @@
 mod aggregate;
 mod db;
 mod error;
+mod library;
 mod next;
 mod quality;
 mod store;
@@ -24,6 +25,7 @@ use addon_client::{AddonClient, ClientConfig, Meta};
 pub use aggregate::{CatalogRow, StreamGroup, StreamItem};
 pub use db::Db;
 pub use error::{Error, Result};
+pub use library::{Memberships, Playlist, SavedTitle, TitleRef};
 pub use next::{UpNext, UpNextStream, next_video};
 pub use quality::Quality;
 pub use store::{InstalledAddon, Progress, ProgressUpdate};

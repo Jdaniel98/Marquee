@@ -122,3 +122,33 @@ export const Star = (p: P) => (
     <path d="M12 4l2.4 5 5.4.7-4 3.7 1 5.4L12 16.3 7.2 18.8l1-5.4-4-3.7 5.4-.7z" fill="currentColor" stroke="none" />
   </svg>
 );
+export const Check = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+);
+export const Bookmark = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 4.5h10v15l-5-3.5-5 3.5z" />
+  </svg>
+);
+export const ListPlus = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 7h11M4 12h11M4 17h7M18 14v6M15 17h6" />
+  </svg>
+);
+export const ChevronRight = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 5l7 7-7 7" />
+  </svg>
+);
+export const Trash = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7" />
+  </svg>
+);
+export const Pencil = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M15.5 5.5l3 3L9 18H6v-3z" />
+  </svg>
+);
