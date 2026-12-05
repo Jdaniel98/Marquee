@@ -211,4 +211,8 @@ async fn live_cinemeta() {
     assert!(m.supports("meta", "movie", "tt0111161"));
     let top = c.catalog(&addon, "movie", "top", &[]).await.unwrap();
     assert!(!top.metas.is_empty());
+    // Cinemeta sends episode fields under two names at once.
+    let bb = c.meta(&addon, "series", "tt0903747").await.unwrap().meta;
+    assert!(bb.videos.len() > 50);
+    assert!(bb.videos.iter().all(|v| v.season.is_some() && v.episode.is_some()));
 }

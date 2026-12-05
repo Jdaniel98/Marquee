@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// `/catalog/...` response.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CatalogResponse {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_list")]
     pub metas: Vec<MetaPreview>,
 }
 
@@ -31,11 +31,11 @@ pub struct MetaPreview {
     pub logo: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_string")]
     pub release_info: Option<String>,
-    #[serde(default, rename = "imdbRating")]
+    #[serde(default, rename = "imdbRating", deserialize_with = "lenient_string")]
     pub imdb_rating: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_strings")]
     pub genres: Vec<String>,
 }
 
@@ -61,30 +61,30 @@ pub struct Meta {
     pub logo: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_string")]
     pub release_info: Option<String>,
     #[serde(default)]
     pub released: Option<String>,
     #[serde(default)]
     pub runtime: Option<String>,
-    #[serde(default, rename = "imdbRating")]
+    #[serde(default, rename = "imdbRating", deserialize_with = "lenient_string")]
     pub imdb_rating: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_strings")]
     pub genres: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_strings")]
     pub director: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_strings")]
     pub cast: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_strings")]
     pub writer: Vec<String>,
     #[serde(default)]
     pub country: Option<String>,
     #[serde(default)]
     pub language: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_list")]
     pub trailers: Vec<Trailer>,
     /// Episodes for series. Empty for movies.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_list")]
     pub videos: Vec<Video>,
 }
 
@@ -96,28 +96,113 @@ pub struct Trailer {
 }
 
 /// An episode (or a single video for channels).
+///
+/// Addons name these fields inconsistently, and Cinemeta sends both
+/// spellings at once (`episode` and `number`, `overview` and
+/// `description`), so parsing goes through [`RawVideo`] and takes
+/// whichever is present.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "RawVideo")]
 pub struct Video {
     pub id: String,
-    #[serde(default, alias = "name")]
     pub title: Option<String>,
-    #[serde(default)]
     pub season: Option<u32>,
-    #[serde(default, alias = "number")]
     pub episode: Option<u32>,
-    #[serde(default)]
     pub released: Option<String>,
-    #[serde(default)]
     pub thumbnail: Option<String>,
-    #[serde(default, alias = "description")]
     pub overview: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawVideo {
+    id: String,
+    #[serde(default, deserialize_with = "lenient_string")]
+    title: Option<String>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "lenient_u32")]
+    season: Option<u32>,
+    #[serde(default, deserialize_with = "lenient_u32")]
+    episode: Option<u32>,
+    #[serde(default, deserialize_with = "lenient_u32")]
+    number: Option<u32>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    released: Option<String>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    thumbnail: Option<String>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    overview: Option<String>,
+    #[serde(default, deserialize_with = "lenient_string")]
+    description: Option<String>,
+}
+
+impl From<RawVideo> for Video {
+    fn from(r: RawVideo) -> Self {
+        Video {
+            id: r.id,
+            title: r.title.or(r.name),
+            season: r.season,
+            episode: r.episode.or(r.number),
+            released: r.released,
+            thumbnail: r.thumbnail,
+            overview: r.overview.or(r.description),
+        }
+    }
+}
+
+/// A string field that some addons send as a number, or as `null`.
+fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(s) if !s.is_empty() => Some(s),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+/// A count that may arrive as a number, a numeric string or `null`.
+fn lenient_u32<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    })
+}
+
+/// A list that may be missing, `null`, or contain stray non-strings.
+fn lenient_strings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|v| match v {
+                serde_json::Value::String(s) if !s.is_empty() => Some(s),
+                _ => None,
+            })
+            .collect(),
+        serde_json::Value::String(s) if !s.is_empty() => vec![s],
+        _ => vec![],
+    })
+}
+
+/// A list of objects where entries that don't parse are dropped instead
+/// of failing the whole response.
+fn lenient_list<'de, D, T>(d: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect(),
+        _ => vec![],
+    })
 }
 
 /// `/stream/...` response.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StreamsResponse {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_list")]
     pub streams: Vec<Stream>,
 }
 
@@ -315,6 +400,42 @@ mod tests {
             st.behavior_hints.proxy_headers.unwrap().request["User-Agent"],
             "Marquee"
         );
+    }
+
+    #[test]
+    fn parses_cinemeta_episodes_with_both_spellings() {
+        // Shape taken from Cinemeta's live response for tt0903747.
+        let json = r#"{"meta":{"id":"tt0903747","type":"series","name":"Breaking Bad",
+            "director":null,"genres":null,"imdbRating":9.5,"releaseInfo":2008,
+            "trailers":[{"source":"abc","type":"Trailer"},{"bad":true}],
+            "videos":[
+              {"name":"Pilot","season":1,"number":1,"firstAired":"2008-01-21T05:00:00.000Z",
+               "tvdb_id":349232,"rating":"7.7","overview":"A teacher...","thumbnail":"https://x/1.jpg",
+               "id":"tt0903747:1:1","released":"2008-01-21T05:00:00.000Z","episode":1,
+               "description":"A teacher..."},
+              {"name":"Cat's in the Bag...","season":"1","number":2,"id":"tt0903747:1:2","episode":2},
+              {"name":"broken, no id"}
+            ]}}"#;
+        let m: MetaResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            m.meta.videos.len(),
+            2,
+            "an unparseable episode is dropped, not fatal"
+        );
+        let v = &m.meta.videos[0];
+        assert_eq!(
+            (v.title.as_deref(), v.season, v.episode),
+            (Some("Pilot"), Some(1), Some(1))
+        );
+        assert_eq!(v.overview.as_deref(), Some("A teacher..."));
+        assert_eq!(m.meta.videos[1].season, Some(1), "numeric strings are accepted");
+        assert!(
+            m.meta.director.is_empty() && m.meta.genres.is_empty(),
+            "null lists become empty"
+        );
+        assert_eq!(m.meta.imdb_rating.as_deref(), Some("9.5"));
+        assert_eq!(m.meta.release_info.as_deref(), Some("2008"));
+        assert_eq!(m.meta.trailers.len(), 1);
     }
 
     #[test]
