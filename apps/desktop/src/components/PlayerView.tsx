@@ -1,0 +1,162 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect, useRef, useState } from "react";
+import { formatTime, player, type PlayerState } from "../lib/player";
+import { Back10, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
+
+interface Props {
+  title: string;
+  state: PlayerState;
+  showHud: boolean;
+  blurStress: boolean;
+  onToggleHud: () => void;
+  onExit: () => void;
+}
+
+const IDLE_MS = 2500;
+
+export function PlayerView({ title, state, showHud, blurStress, onToggleHud, onExit }: Props) {
+  const [chrome, setChrome] = useState(true);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  // Hide the controls after a moment without input; any movement brings them back.
+  useEffect(() => {
+    const wake = () => {
+      setChrome(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setChrome(false), IDLE_MS);
+    };
+    wake();
+    window.addEventListener("mousemove", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("mousemove", wake);
+      window.removeEventListener("keydown", wake);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  const visible = chrome || state.paused || !state.loaded || !!state.error;
+  const dur = state.duration ?? 0;
+  const pos = scrub ?? state.position ?? 0;
+  const pct = dur > 0 ? (pos / dur) * 100 : 0;
+  const bufferedPct = dur > 0 ? Math.min(100, ((state.position ?? 0) + (state.cacheAhead ?? 0)) / dur * 100) : 0;
+
+  const toggleFullscreen = async () => {
+    const w = getCurrentWindow();
+    await w.setFullscreen(!(await w.isFullscreen()));
+  };
+
+  return (
+    <div className={`player ${visible ? "chrome" : "idle"}`} onDoubleClick={toggleFullscreen}>
+      <div className="click-layer" onClick={() => player.togglePause()} />
+
+      <header className="top-bar" data-tauri-drag-region>
+        <button className="icon-btn" onClick={onExit} aria-label="Back to library">
+          <Chevron />
+        </button>
+        <div className="title" data-tauri-drag-region>
+          <span>{title}</span>
+          {state.gamma === "pq" || state.gamma === "hlg" ? <em className="badge">HDR</em> : null}
+          {state.height && state.height >= 2000 ? <em className="badge">4K</em> : null}
+        </div>
+        <button className={`icon-btn ${showHud ? "on" : ""}`} onClick={onToggleHud} aria-label="Toggle stats">
+          <Gauge />
+        </button>
+      </header>
+
+      {(!state.loaded || state.buffering) && !state.error && (
+        <div className="center-note">
+          <div className="spinner" />
+          <span>{state.loaded ? "Buffering" : "Opening"}</span>
+        </div>
+      )}
+      {state.error && (
+        <div className="center-note error">
+          <span>{state.error}</span>
+          <button className="btn" onClick={onExit}>Back to library</button>
+        </div>
+      )}
+
+      {blurStress && (
+        <div className="stress" aria-hidden>
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="stress-panel" style={{ animationDelay: `${i * -0.7}s` }} />
+          ))}
+        </div>
+      )}
+
+      <footer className="control-bar glass">
+        <div className="timeline">
+          <span className="time">{formatTime(pos)}</span>
+          <div className="track">
+            <div className="buffered" style={{ width: `${bufferedPct}%` }} />
+            <div className="played" style={{ width: `${pct}%` }} />
+            <input
+              type="range"
+              min={0}
+              max={dur || 1}
+              step={0.1}
+              value={pos}
+              disabled={!dur}
+              onChange={(e) => setScrub(Number(e.target.value))}
+              onPointerUp={() => {
+                if (scrub != null) player.seekTo(scrub);
+                setScrub(null);
+              }}
+              onKeyUp={() => {
+                if (scrub != null) player.seekTo(scrub);
+                setScrub(null);
+              }}
+              aria-label="Seek"
+            />
+          </div>
+          <span className="time">-{formatTime(dur - pos)}</span>
+        </div>
+
+        <div className="buttons">
+          <div className="group">
+            <button className="icon-btn" onClick={() => player.set("mute", !state.muted)} aria-label="Mute">
+              <Volume muted={state.muted} />
+            </button>
+            <input
+              className="volume"
+              type="range"
+              min={0}
+              max={100}
+              value={state.muted ? 0 : (state.volume ?? 100)}
+              onChange={(e) => player.set("volume", Number(e.target.value))}
+              aria-label="Volume"
+            />
+          </div>
+          <div className="group center">
+            <button className="icon-btn" onClick={() => player.seekBy(-10)} aria-label="Back 10 seconds">
+              <Back10 width={24} height={24} />
+            </button>
+            <button className="icon-btn big" onClick={() => player.togglePause()} aria-label={state.paused ? "Play" : "Pause"}>
+              {state.paused ? <Play width={28} height={28} /> : <Pause width={28} height={28} />}
+            </button>
+            <button className="icon-btn" onClick={() => player.seekBy(10)} aria-label="Forward 10 seconds">
+              <Fwd10 width={24} height={24} />
+            </button>
+          </div>
+          <div className="group right">
+            <select
+              className="speed"
+              value={String(state.speed ?? 1)}
+              onChange={(e) => player.set("speed", Number(e.target.value))}
+              aria-label="Playback speed"
+            >
+              {[0.75, 1, 1.25, 1.5, 2].map((s) => (
+                <option key={s} value={String(s)}>{s}×</option>
+              ))}
+            </select>
+            <button className="icon-btn" onClick={toggleFullscreen} aria-label="Full screen">
+              <Expand />
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

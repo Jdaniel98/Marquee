@@ -1,0 +1,596 @@
+:root {
+  --bg: #0a0a0c;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.1);
+  --text: #f5f5f7;
+  --text-2: rgba(245, 245, 247, 0.64);
+  --text-3: rgba(245, 245, 247, 0.4);
+  --accent: #ffffff;
+  --amber: #ffcc66;
+  --radius: 14px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* Player view: let the native video view beneath the webview show through. */
+html.see-through,
+html.see-through body {
+  background: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 3px;
+}
+
+/* Space for the macOS traffic lights; also the window's drag handle. */
+.drag-strip {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 28px;
+  z-index: 50;
+}
+
+/* ---------- Library ---------- */
+
+.library {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 56px 28px;
+  overflow: hidden;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(1200px 600px at 70% 10%, #1d2230 0%, var(--bg) 60%);
+  background-size: cover;
+  background-position: center 20%;
+  transition: background-image 0.6s var(--ease);
+  transform: scale(1.03);
+}
+.backdrop-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(10, 10, 12, 0.92) 0%, rgba(10, 10, 12, 0.55) 45%, rgba(10, 10, 12, 0.15) 100%),
+    linear-gradient(0deg, var(--bg) 0%, rgba(10, 10, 12, 0.6) 35%, rgba(10, 10, 12, 0) 70%);
+}
+.hero,
+.shelf,
+.status {
+  position: relative;
+}
+.hero {
+  max-width: 720px;
+  margin-bottom: 40px;
+}
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  font-weight: 600;
+}
+.hero h1 {
+  margin: 0;
+  font-size: 52px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.hero-meta {
+  margin: 12px 0 28px;
+  color: var(--text-2);
+  font-size: 15px;
+  white-space: pre;
+}
+
+.source-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--radius);
+  background: rgba(30, 30, 34, 0.7);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+.source-icon {
+  color: var(--text-3);
+  flex: none;
+}
+.source-bar input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 8px 4px;
+  user-select: text;
+}
+.source-bar input::placeholder {
+  color: var(--text-3);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.btn.primary {
+  background: var(--accent);
+  color: #000;
+  border-color: transparent;
+}
+.btn.primary:hover:not(:disabled) {
+  background: #e8e8ea;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  transition: background 0.15s;
+}
+.chip span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.shelf h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.poster-row {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 14px 4px 22px;
+  margin: 0 -4px;
+  scrollbar-width: none;
+}
+.poster-row::-webkit-scrollbar {
+  display: none;
+}
+.poster {
+  flex: none;
+  width: 138px;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
+}
+.poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.poster span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+/* tvOS-style lift on focus. */
+.poster:hover,
+.poster:focus-visible {
+  transform: scale(1.08) translateY(-4px);
+  box-shadow: 0 22px 40px rgba(0, 0, 0, 0.55);
+  outline: none;
+}
+.skeleton {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.dot.ok {
+  background: #4cd964;
+}
+.muted {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* ---------- Player ---------- */
+
+.player {
+  position: fixed;
+  inset: 0;
+  transition: cursor 0s;
+}
+.player.idle {
+  cursor: none;
+}
+.click-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.top-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 28px 40px 28px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  z-index: 60;
+}
+.top-bar .title {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 17px;
+  min-width: 0;
+}
+.top-bar .title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--text-2);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  transition:
+    background 0.15s,
+    transform 0.15s var(--ease);
+}
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.icon-btn:active {
+  transform: scale(0.92);
+}
+.icon-btn.big {
+  width: 56px;
+  height: 56px;
+}
+.icon-btn.on {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/*
+ * Glass. backdrop-filter only blurs web content, and the video is a native
+ * view beneath the webview, so over video this shows as a tint, not a blur.
+ * The spike's blur-stress mode checks the cost; a real blur would come from
+ * NSVisualEffectView or mpv itself.
+ */
+.glass {
+  background: rgba(22, 22, 26, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.control-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  width: min(880px, calc(100% - 56px));
+  transform: translateX(-50%);
+  border-radius: 22px;
+  padding: 16px 20px 10px;
+  z-index: 60;
+}
+.player .top-bar,
+.player .control-bar {
+  transition:
+    opacity 0.35s var(--ease),
+    transform 0.35s var(--ease);
+}
+.player.idle .top-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+.player.idle .control-bar {
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  pointer-events: none;
+}
+
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  min-width: 52px;
+}
+.time:last-child {
+  text-align: right;
+}
+.track {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: height 0.15s var(--ease);
+}
+.track:hover {
+  height: 8px;
+}
+.track .buffered,
+.track .played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+}
+.track .buffered {
+  background: rgba(255, 255, 255, 0.28);
+}
+.track .played {
+  background: #fff;
+}
+.track input {
+  position: absolute;
+  inset: -8px 0;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 6px;
+}
+.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.group.center {
+  gap: 14px;
+}
+.group.right {
+  justify-content: flex-end;
+}
+.volume {
+  width: 96px;
+  accent-color: #fff;
+}
+.speed {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.center-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--text-2);
+  pointer-events: none;
+  z-index: 40;
+}
+.center-note.error {
+  pointer-events: auto;
+  color: var(--text);
+  text-align: center;
+  padding: 0 20%;
+}
+.spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Blur stress: moving glass panels over the video. */
+.stress {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+}
+.stress-panel {
+  position: absolute;
+  width: 32vw;
+  height: 22vh;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(40px) saturate(200%);
+  animation: drift 6s ease-in-out infinite alternate;
+}
+.stress-panel:nth-child(1) { top: 8%; left: 6%; }
+.stress-panel:nth-child(2) { top: 14%; left: 58%; }
+.stress-panel:nth-child(3) { top: 40%; left: 30%; }
+.stress-panel:nth-child(4) { top: 56%; left: 4%; }
+.stress-panel:nth-child(5) { top: 60%; left: 62%; }
+.stress-panel:nth-child(6) { top: 30%; left: 76%; width: 18vw; }
+@keyframes drift {
+  to {
+    transform: translate(4vw, 3vh) rotate(2deg);
+  }
+}
+
+/* ---------- HUD ---------- */
+
+.hud {
+  position: fixed;
+  top: 88px;
+  right: 28px;
+  width: 260px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  z-index: 70;
+  pointer-events: none;
+}
+.hud div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hud span {
+  color: var(--text-3);
+}
+.hud b {
+  font-weight: 500;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud .warn b {
+  color: var(--amber);
+}
+.hud p {
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.window-note {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  max-width: 560px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(40, 20, 20, 0.92);
+  border: 1px solid rgba(255, 120, 120, 0.3);
+  font-size: 13px;
+  z-index: 100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
