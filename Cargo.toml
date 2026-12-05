@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop/src-tauri", "crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+authors = ["Daniel Owusu Mensah"]
+repository = "https://github.com/Jdaniel98/Marquee"
+rust-version = "1.85"
+
+[workspace.dependencies]
+addon-client = { path = "crates/addon-client" }
+mpv-host = { path = "crates/mpv-host" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "gzip", "http2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
+tracing = "0.1"
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

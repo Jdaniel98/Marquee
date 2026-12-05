@@ -1,0 +1,13 @@
+{
+  "name": "marquee",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm --filter marquee-desktop tauri dev",
+    "build": "pnpm --filter marquee-desktop tauri build",
+    "web:build": "pnpm --filter marquee-desktop build",
+    "typecheck": "pnpm --filter marquee-desktop typecheck",
+    "test:rust": "cargo test --workspace --exclude marquee-desktop"
+  }
+}

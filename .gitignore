@@ -1,0 +1,26 @@
+# Rust
+/target/
+apps/desktop/src-tauri/gen/schemas
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.log
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.sw?
+
+# Local agent notes
+CLAUDE.md
+.claude/
+
+# Spike recordings and test media
+spike-results/
+*.mkv
+*.mp4
