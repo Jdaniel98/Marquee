@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
-import { formatTime, player, type PlayerState } from "../lib/player";
+import { formatTime, mbps, player, tooSlow, type PlayerState } from "../lib/player";
 import { Back10, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
 
 interface Props {
@@ -68,7 +68,15 @@ export function PlayerView({ title, state, showHud, blurStress, onToggleHud, onE
       {(!state.loaded || state.buffering) && !state.error && (
         <div className="center-note">
           <div className="spinner" />
-          <span>{state.loaded ? "Buffering" : "Opening"}</span>
+          <span>
+            {state.loaded ? "Buffering" : "Opening"}
+            {state.netSpeed ? ` · ${mbps(state.netSpeed * 8)!.toFixed(1)} Mbps` : ""}
+          </span>
+          {tooSlow(state) && (
+            <small>
+              This source needs about {mbps(state.videoBitrate)!.toFixed(0)} Mbps. Try a lower-quality source.
+            </small>
+          )}
         </div>
       )}
       {state.error && (

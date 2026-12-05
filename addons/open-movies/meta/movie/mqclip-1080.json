@@ -3,7 +3,7 @@
   "id": "mqclip-1080",
   "type": "movie",
   "name": "1080p SDR test clip",
-  "description": "Jellyfin test clip · HEVC 8-bit · 3 Mbps",
+  "description": "Jellyfin test clip · HEVC 8-bit · needs ~3 Mbps",
   "genres": [
    "Test"
   ]

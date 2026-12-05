@@ -3,22 +3,22 @@
   {
    "url": "https://download.blender.org/demo/movies/ToS/tearsofsteel_4k.mov",
    "name": "Open Movies\n4K",
-   "description": "MOV · 4096×1714 · 6.7 GB · very high bitrate · blender.org"
+   "description": "MOV · 4096×1714 · needs ~75 Mbps · blender.org"
   },
   {
    "url": "https://download.blender.org/demo/movies/ToS/ToS-4k-1920.mov",
    "name": "Open Movies\n1080p",
-   "description": "MOV · from the 4K master · 739 MB · blender.org"
+   "description": "MOV · from the 4K master · needs ~8 Mbps · blender.org"
   },
   {
    "url": "https://download.blender.org/demo/movies/ToS/tears_of_steel_1080p.webm",
    "name": "Open Movies\n1080p",
-   "description": "WebM · VP8 · 571 MB · blender.org"
+   "description": "WebM · VP8 · needs ~6 Mbps · blender.org"
   },
   {
    "url": "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",
    "name": "Open Movies\n720p",
-   "description": "MOV · H.264 · 372 MB · blender.org"
+   "description": "MOV · H.264 · needs ~4 Mbps · blender.org"
   }
  ]
 }

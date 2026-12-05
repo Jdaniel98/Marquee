@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PlayerState, SpikeInfo } from "../lib/player";
+import { mbps, tooSlow, type PlayerState, type SpikeInfo } from "../lib/player";
 
 /** Measures how often the webview itself paints, to check the UI layer holds 60 fps over video. */
 function useUiFps(): number {
@@ -38,6 +38,11 @@ export function Hud({ state, info, blurStress }: { state: PlayerState; info: Spi
     ["UI fps", String(uiFps), uiFps > 0 && uiFps < 55],
     ["Dropped", `${n(state.droppedFrames)} vo · ${n(state.decoderDroppedFrames)} dec`, (state.droppedFrames ?? 0) > 0],
     ["Cache", `${n(state.cacheAhead, 1)} s`],
+    [
+      "Network",
+      `${n(mbps(state.netSpeed == null ? null : state.netSpeed * 8), 1)} Mbps · needs ${n(mbps(state.videoBitrate), 1)}`,
+      tooSlow(state),
+    ],
     ["Blur stress", blurStress ? "on" : "off"],
   ];
   return (

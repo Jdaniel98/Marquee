@@ -3,7 +3,7 @@
   "id": "mqclip-hdr10",
   "type": "movie",
   "name": "4K HDR10 test clip",
-  "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · 40 Mbps · 30 s",
+  "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · needs ~40 Mbps · 30 s",
   "genres": [
    "Test"
   ]

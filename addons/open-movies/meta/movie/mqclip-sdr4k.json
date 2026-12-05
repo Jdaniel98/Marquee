@@ -3,7 +3,7 @@
   "id": "mqclip-sdr4k",
   "type": "movie",
   "name": "4K SDR test clip",
-  "description": "Jellyfin test clip · HEVC 8-bit · SDR · 40 Mbps",
+  "description": "Jellyfin test clip · HEVC 8-bit · SDR · needs ~40 Mbps",
   "genres": [
    "Test"
   ]

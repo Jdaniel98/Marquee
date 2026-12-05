@@ -1741,3 +1741,9 @@ button:disabled {
   border-bottom: 1px solid var(--border);
   cursor: pointer;
 }
+.center-note small {
+  max-width: 360px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3, var(--text-2));
+}

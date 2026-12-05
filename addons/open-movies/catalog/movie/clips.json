@@ -4,13 +4,13 @@
    "id": "mqclip-hdr10",
    "type": "movie",
    "name": "4K HDR10 test clip",
-   "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · 40 Mbps · 30 s"
+   "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · needs ~40 Mbps · 30 s"
   },
   {
    "id": "mqclip-hdr10-100",
    "type": "movie",
    "name": "4K HDR10 stress clip",
-   "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · 100 Mbps · 30 s"
+   "description": "Jellyfin test clip · HEVC 10-bit · HDR10 · needs ~100 Mbps · 30 s"
   },
   {
    "id": "mqclip-dv",
@@ -22,13 +22,13 @@
    "id": "mqclip-sdr4k",
    "type": "movie",
    "name": "4K SDR test clip",
-   "description": "Jellyfin test clip · HEVC 8-bit · SDR · 40 Mbps"
+   "description": "Jellyfin test clip · HEVC 8-bit · SDR · needs ~40 Mbps"
   },
   {
    "id": "mqclip-1080",
    "type": "movie",
    "name": "1080p SDR test clip",
-   "description": "Jellyfin test clip · HEVC 8-bit · 3 Mbps"
+   "description": "Jellyfin test clip · HEVC 8-bit · needs ~3 Mbps"
   }
  ]
 }

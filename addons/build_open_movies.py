@@ -39,36 +39,36 @@ def stream(url, quality, details, group=None):
 # Blender open movies, by IMDb id so Cinemeta supplies the details.
 MOVIES = {
     "tt0807840": ("Elephants Dream", 2006, [
-        stream(f"{GTV}/ElephantsDream.mp4", "720p", "MP4 · H.264 · Google sample bucket"),
+        stream(f"{GTV}/ElephantsDream.mp4", "720p", "MP4 · H.264 · needs ~2–3 Mbps · Google sample bucket"),
         stream(f"{GTV_OLD}/ElephantsDream.mp4", "720p", "MP4 · H.264 · old Google bucket (fallback)"),
     ]),
     "tt1254207": ("Big Buck Bunny", 2008, [
-        stream(f"{GTV}/BigBuckBunny.mp4", "720p", "MP4 · H.264 · Google sample bucket"),
+        stream(f"{GTV}/BigBuckBunny.mp4", "720p", "MP4 · H.264 · needs ~2–3 Mbps · Google sample bucket"),
         stream(f"{GTV_OLD}/BigBuckBunny.mp4", "720p", "MP4 · H.264 · old Google bucket (fallback)"),
     ]),
     "tt1727587": ("Sintel", 2010, [
         stream(f"{BLENDER}/durian/movies/Sintel.2010.1080p.mkv", "1080p", "MKV · H.264 · embedded subtitles · blender.org"),
-        stream(f"{GTV}/Sintel.mp4", "720p", "MP4 · H.264 · Google sample bucket"),
+        stream(f"{GTV}/Sintel.mp4", "720p", "MP4 · H.264 · needs ~2–3 Mbps · Google sample bucket"),
     ]),
     "tt2285752": ("Tears of Steel", 2012, [
-        stream(f"{BLENDER}/demo/movies/ToS/tearsofsteel_4k.mov", "4K", "MOV · 4096×1714 · 6.7 GB · very high bitrate · blender.org"),
-        stream(f"{BLENDER}/demo/movies/ToS/ToS-4k-1920.mov", "1080p", "MOV · from the 4K master · 739 MB · blender.org"),
-        stream(f"{BLENDER}/demo/movies/ToS/tears_of_steel_1080p.webm", "1080p", "WebM · VP8 · 571 MB · blender.org"),
-        stream(f"{BLENDER}/demo/movies/ToS/tears_of_steel_720p.mov", "720p", "MOV · H.264 · 372 MB · blender.org"),
+        stream(f"{BLENDER}/demo/movies/ToS/tearsofsteel_4k.mov", "4K", "MOV · 4096×1714 · needs ~75 Mbps · blender.org"),
+        stream(f"{BLENDER}/demo/movies/ToS/ToS-4k-1920.mov", "1080p", "MOV · from the 4K master · needs ~8 Mbps · blender.org"),
+        stream(f"{BLENDER}/demo/movies/ToS/tears_of_steel_1080p.webm", "1080p", "WebM · VP8 · needs ~6 Mbps · blender.org"),
+        stream(f"{BLENDER}/demo/movies/ToS/tears_of_steel_720p.mov", "720p", "MOV · H.264 · needs ~4 Mbps · blender.org"),
     ]),
 }
 
 # Codec test clips, with Marquee's own ids and details.
 CLIPS = [
-    ("mqclip-hdr10", "4K HDR10 test clip", "Jellyfin test clip · HEVC 10-bit · HDR10 · 40 Mbps · 30 s",
+    ("mqclip-hdr10", "4K HDR10 test clip", "Jellyfin test clip · HEVC 10-bit · HDR10 · needs ~40 Mbps · 30 s",
      f"{JF}/HDR/HDR10/HEVC/Test%20Jellyfin%204K%20HEVC%20HDR10%2040M.mp4", "4K HDR"),
-    ("mqclip-hdr10-100", "4K HDR10 stress clip", "Jellyfin test clip · HEVC 10-bit · HDR10 · 100 Mbps · 30 s",
+    ("mqclip-hdr10-100", "4K HDR10 stress clip", "Jellyfin test clip · HEVC 10-bit · HDR10 · needs ~100 Mbps · 30 s",
      f"{JF}/HDR/HDR10/HEVC/Test%20Jellyfin%204K%20HEVC%20HDR10%20100M.mp4", "4K HDR"),
     ("mqclip-dv", "4K Dolby Vision test clip", "Jellyfin test clip · Dolby Vision profile 8.1 (HDR10 fallback)",
      f"{JF}/HDR/Dolby%20Vision/Test%20Jellyfin%204K%20DV%20P8.1.mp4", "4K DV"),
-    ("mqclip-sdr4k", "4K SDR test clip", "Jellyfin test clip · HEVC 8-bit · SDR · 40 Mbps",
+    ("mqclip-sdr4k", "4K SDR test clip", "Jellyfin test clip · HEVC 8-bit · SDR · needs ~40 Mbps",
      f"{JF}/SDR/HEVC%208bit/Test%20Jellyfin%204K%20HEVC%208bit%2040M.mp4", "4K"),
-    ("mqclip-1080", "1080p SDR test clip", "Jellyfin test clip · HEVC 8-bit · 3 Mbps",
+    ("mqclip-1080", "1080p SDR test clip", "Jellyfin test clip · HEVC 8-bit · needs ~3 Mbps",
      f"{JF}/SDR/HEVC%208bit/Test%20Jellyfin%201080p%20HEVC%208bit%203M.mp4", "1080p"),
 ]
 

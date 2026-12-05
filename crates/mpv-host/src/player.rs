@@ -84,6 +84,10 @@ pub struct PlayerState {
     pub duration: Option<f64>,
     /// Seconds buffered ahead of the playhead.
     pub cache_ahead: Option<f64>,
+    /// How fast the stream is downloading, in bytes per second.
+    pub net_speed: Option<i64>,
+    /// The video's bitrate in bits per second, once mpv has measured it.
+    pub video_bitrate: Option<f64>,
     pub volume: Option<f64>,
     pub muted: bool,
     pub speed: Option<f64>,
@@ -120,6 +124,8 @@ const OBSERVED: &[(&str, Format)] = &[
     ("paused-for-cache", Format::Flag),
     ("eof-reached", Format::Flag),
     ("demuxer-cache-duration", Format::Double),
+    ("cache-speed", Format::Int64),
+    ("video-bitrate", Format::Double),
     ("volume", Format::Double),
     ("mute", Format::Flag),
     ("speed", Format::Double),
@@ -417,6 +423,8 @@ fn spawn_event_thread(
                     for st in [&mut a, &mut b] {
                         st.position = None;
                         st.cache_ahead = None;
+                        st.net_speed = None;
+                        st.video_bitrate = None;
                         st.render_fps = None;
                         st.video_fps = None;
                         st.dropped_frames = None;
@@ -460,6 +468,8 @@ fn apply(s: &mut PlayerState, name: &str, change: PropertyData<'_>) {
         "paused-for-cache" => s.buffering = b(&change),
         "eof-reached" => s.ended = b(&change),
         "demuxer-cache-duration" => s.cache_ahead = f(&change),
+        "cache-speed" => s.net_speed = i(&change),
+        "video-bitrate" => s.video_bitrate = f(&change),
         "volume" => s.volume = f(&change),
         "mute" => s.muted = b(&change),
         "speed" => s.speed = f(&change),

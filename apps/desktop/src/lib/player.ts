@@ -11,6 +11,10 @@ export interface PlayerState {
   position: number | null;
   duration: number | null;
   cacheAhead: number | null;
+  /** Download speed in bytes per second. */
+  netSpeed: number | null;
+  /** Video bitrate in bits per second. */
+  videoBitrate: number | null;
   volume: number | null;
   muted: boolean;
   speed: number | null;
@@ -57,6 +61,8 @@ export const EMPTY_STATE: PlayerState = {
   position: null,
   duration: null,
   cacheAhead: null,
+  netSpeed: null,
+  videoBitrate: null,
   volume: null,
   muted: false,
   speed: null,
@@ -110,4 +116,19 @@ export function formatTime(secs: number | null | undefined): string {
   const m = Math.floor((s % 3600) / 60);
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** Megabits per second, for comparing download speed with stream bitrate. */
+export function mbps(bitsPerSecond: number | null | undefined): number | null {
+  return bitsPerSecond == null || bitsPerSecond <= 0 ? null : bitsPerSecond / 1e6;
+}
+
+/**
+ * True when the download is clearly slower than the video needs, so the
+ * player will keep stopping to buffer. Needs a few seconds of measurement.
+ */
+export function tooSlow(s: PlayerState): boolean {
+  const net = mbps(s.netSpeed == null ? null : s.netSpeed * 8);
+  const need = mbps(s.videoBitrate);
+  return net != null && need != null && net < need * 1.1;
 }
