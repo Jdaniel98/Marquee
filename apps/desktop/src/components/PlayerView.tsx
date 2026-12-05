@@ -4,7 +4,8 @@ import { formatTime, mbps, player, tooSlow, type PlayerState } from "../lib/play
 import type { TorrentStats } from "../lib/api";
 import type { Subtitles } from "../lib/subtitles";
 import { torrentLine } from "../lib/torrent";
-import { Back10, Captions, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
+import { airplay } from "../lib/airplay";
+import { AirplayIcon, Back10, Captions, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
 import { TracksPanel } from "./TracksPanel";
 
 interface Props {
@@ -15,6 +16,9 @@ interface Props {
   subs: Subtitles;
   /** Engine numbers when playing a torrent. */
   torrent: TorrentStats | null;
+  /** Whether a TV could play this over AirPlay, and why not. */
+  canAirplay: { ok: boolean; reason: string };
+  airplayActive: boolean;
   tracksOpen: boolean;
   onTracks: (open: boolean) => void;
   onToggleHud: () => void;
@@ -23,10 +27,24 @@ interface Props {
 
 const IDLE_MS = 2500;
 
-export function PlayerView({ title, state, showHud, blurStress, subs, torrent, tracksOpen, onTracks, onToggleHud, onExit }: Props) {
+export function PlayerView({
+  title,
+  state,
+  showHud,
+  blurStress,
+  subs,
+  torrent,
+  canAirplay,
+  airplayActive,
+  tracksOpen,
+  onTracks,
+  onToggleHud,
+  onExit,
+}: Props) {
   const [chrome, setChrome] = useState(true);
   const [scrub, setScrub] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const airplaySlot = useRef<HTMLSpanElement>(null);
 
   // Hide the controls after a moment without input; any movement brings them back.
   useEffect(() => {
@@ -46,6 +64,26 @@ export function PlayerView({ title, state, showHud, blurStress, subs, torrent, t
   }, []);
 
   const visible = chrome || tracksOpen || state.paused || !state.loaded || !!state.error;
+
+  // Apple's AirPlay button is a native view drawn over this slot, so it has
+  // to follow the controls: shown with them, hidden with them.
+  const showAirplay = visible && canAirplay.ok && !tracksOpen && !airplayActive;
+  useEffect(() => {
+    if (!showAirplay) {
+      airplay.place(null);
+      return;
+    }
+    const update = () => airplay.place(airplaySlot.current);
+    update();
+    // Again once the control bar has finished sliding in.
+    const settle = window.setTimeout(update, 380);
+    window.addEventListener("resize", update);
+    return () => {
+      window.clearTimeout(settle);
+      window.removeEventListener("resize", update);
+    };
+  }, [showAirplay]);
+  useEffect(() => () => void airplay.place(null), []);
   const dur = state.duration ?? 0;
   const pos = scrub ?? state.position ?? 0;
   const pct = dur > 0 ? (pos / dur) * 100 : 0;
@@ -168,6 +206,13 @@ export function PlayerView({ title, state, showHud, blurStress, subs, torrent, t
                 <option key={s} value={String(s)}>{s}×</option>
               ))}
             </select>
+            {canAirplay.ok ? (
+              <span ref={airplaySlot} className="airplay-slot" title="AirPlay" />
+            ) : (
+              <button className="icon-btn" disabled title={canAirplay.reason} aria-label={canAirplay.reason}>
+                <AirplayIcon />
+              </button>
+            )}
             <button
               className={`icon-btn ${tracksOpen ? "on" : ""}`}
               onClick={() => onTracks(!tracksOpen)}

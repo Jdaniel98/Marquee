@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeLabel, type AddonSubtitle, type PlayContext, type UpNext } from "./api";
 import type { PlayerState } from "./player";
+import { isShareable } from "./airplay";
 
 /** What's playing, as far as autoplay needs to know. */
 export interface NowPlaying {
@@ -13,6 +14,8 @@ export interface NowPlaying {
   streamSubtitles?: AddonSubtitle[];
   /** Playing through the torrent engine. */
   torrent?: boolean;
+  /** A link a TV could fetch itself (http, no extra headers), for AirPlay. */
+  shareable?: boolean;
 }
 
 /** Look up the next episode this long before the end. */
@@ -135,6 +138,7 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
           addonUrl: next.stream.addonUrl,
           streamSubtitles: item.stream.subtitles ?? [],
           torrent: item.kind.kind === "torrent",
+          shareable: isShareable(item),
         });
       } catch (e) {
         advancing.current = false;

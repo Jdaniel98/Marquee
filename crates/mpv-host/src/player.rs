@@ -105,6 +105,11 @@ pub struct PlayerState {
     pub quality: String,
     pub hwdec: Option<String>,
     pub video_codec: Option<String>,
+    /// Short codec names and container, for deciding what can be AirPlayed:
+    /// `h264`/`hevc`, `aac`/`eac3`, `mov,mp4,m4a,3gp,3g2,mj2`/`hls`/`matroska,webm`.
+    pub video_format: Option<String>,
+    pub audio_codec: Option<String>,
+    pub file_format: Option<String>,
     /// Transfer function, such as `pq` (HDR10) or `hlg`. `None` or `bt.1886` is SDR.
     pub gamma: Option<String>,
     pub primaries: Option<String>,
@@ -146,6 +151,9 @@ const OBSERVED: &[(&str, Format)] = &[
     ("sub-delay", Format::Double),
     ("hwdec-current", Format::String),
     ("video-codec", Format::String),
+    ("video-format", Format::String),
+    ("audio-codec-name", Format::String),
+    ("file-format", Format::String),
     ("video-params/gamma", Format::String),
     ("video-params/primaries", Format::String),
 ];
@@ -557,6 +565,9 @@ fn apply(s: &mut PlayerState, name: &str, change: PropertyData<'_>) {
         "sub-delay" => s.sub_delay = f(&change),
         "hwdec-current" => s.hwdec = st(&change),
         "video-codec" => s.video_codec = st(&change),
+        "video-format" => s.video_format = st(&change),
+        "audio-codec-name" => s.audio_codec = st(&change),
+        "file-format" => s.file_format = st(&change),
         "video-params/gamma" => s.gamma = st(&change),
         "video-params/primaries" => s.primaries = st(&change),
         _ => {}

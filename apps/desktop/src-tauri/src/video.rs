@@ -148,6 +148,10 @@ mod platform {
                     surface.start_renderer(player.mpv(), player.render_fps_counter(), mtm)?;
                 }
                 SURFACE.with(|s| *s.borrow_mut() = Some(surface));
+                // SAFETY: the same live WKWebView, on the main thread.
+                if let Some(view) = unsafe { webview.inner().cast::<objc2_app_kit::NSView>().as_ref() } {
+                    crate::airplay::install(view, mtm);
+                }
                 Ok(())
             })();
             if let Err(e) = result {

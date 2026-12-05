@@ -13,6 +13,8 @@ import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
 import { useSubtitles } from "./lib/subtitles";
 import { useTorrentStats } from "./lib/torrent";
+import { airplay, airplayable, useAirplayState } from "./lib/airplay";
+import { AirplayScreen } from "./components/AirplayScreen";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
@@ -116,7 +118,7 @@ export default function App() {
   const startedPlaying = (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean; shareable: boolean },
   ) => {
     if (picking) {
       setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
@@ -161,6 +163,8 @@ export default function App() {
   });
 
   const torrentStats = useTorrentStats(playing !== null && !!nowPlaying?.torrent);
+  const airplayState = useAirplayState();
+  const canAirplay = airplayable(state, !!nowPlaying?.shareable);
 
   const upNext = useUpNext({
     nowPlaying,
@@ -226,6 +230,20 @@ export default function App() {
         x: () => say(subs.nudgeDelay(0.1)),
         Escape: () => (tracksOpen ? setTracksOpen(false) : exitPlayer()),
       };
+      // While the TV plays, the keys drive it instead of mpv.
+      if (airplayState.active) {
+        const tv: Record<string, () => void> = {
+          " ": () => (airplayState.paused ? airplay.play() : airplay.pause()),
+          k: () => (airplayState.paused ? airplay.play() : airplay.pause()),
+          ArrowLeft: () => airplay.seek(Math.max(0, (airplayState.position ?? 0) - 10)),
+          ArrowRight: () => airplay.seek((airplayState.position ?? 0) + 10),
+        };
+        if (tv[e.key]) {
+          e.preventDefault();
+          tv[e.key]();
+          return;
+        }
+      }
       const act = actions[e.key];
       if (act) {
         e.preventDefault();
@@ -234,7 +252,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl, subs, say, tracksOpen]);
+  }, [playing, picking, stack.length, state.volume, state.muted, exitPlayer, skipCtl, subs, say, tracksOpen, airplayState]);
 
   if (playing !== null) {
     return (
@@ -247,12 +265,17 @@ export default function App() {
           blurStress={blurStress}
           subs={subs}
           torrent={torrentStats}
+          canAirplay={canAirplay}
+          airplayActive={airplayState.active}
           tracksOpen={tracksOpen}
           onTracks={setTracksOpen}
           onToggleHud={() => setShowHud((v) => !v)}
           onExit={exitPlayer}
         />
         {showHud && <Hud state={state} info={info} blurStress={blurStress} torrent={torrentStats} />}
+        {airplayState.active && (
+          <AirplayScreen state={airplayState} title={playing} background={nowPlaying?.context.background} />
+        )}
         {skipCtl.active && !upNext.next && (
           <SkipButton
             segment={skipCtl.active}

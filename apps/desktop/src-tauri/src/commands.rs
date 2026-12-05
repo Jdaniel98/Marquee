@@ -72,7 +72,11 @@ pub struct PlayResult {
 /// A torrent is opened in the engine first (finding peers can take a while),
 /// and played from the engine's local address.
 #[tauri::command]
-pub async fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<PlayResult> {
+pub async fn player_play(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    req: PlayRequest,
+) -> CmdResult<PlayResult> {
     let core = state.core()?;
     let url = match req.torrent {
         Some(t) => {
@@ -108,6 +112,10 @@ pub async fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdRes
             .filter(|p| !p.finished && p.position >= 30.0)
             .map(|p| (p.position - 5.0).max(0.0))
     };
+    // The TV fetches the stream itself, so only links it could reach are
+    // offered to AirPlay.
+    let shareable = crate::airplay::shareable(&url, !req.headers.is_empty());
+    crate::airplay::set_source(&app, shareable.then(|| url.clone()));
     let opts = LoadOptions {
         start: resumed_at,
         headers: req.headers.into_iter().collect(),
@@ -122,9 +130,17 @@ pub async fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdRes
 }
 
 #[tauri::command]
-pub async fn player_command(state: State<'_, AppState>, name: String, args: Vec<String>) -> CmdResult<()> {
+pub async fn player_command(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    args: Vec<String>,
+) -> CmdResult<()> {
     state.player()?.command(&name, &args).map_err(err)?;
     if name == "stop" {
+        crate::airplay::control(&app, crate::airplay::Control::Stop);
+        crate::airplay::set_source(&app, None);
+        crate::airplay::place(&app, None);
         *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = None;
         state.torrents.close_active().await;
     }
@@ -511,6 +527,29 @@ pub fn diary_update(state: State<'_, AppState>, id: i64, edit: DiaryEdit) -> Cmd
 #[tauri::command]
 pub fn diary_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     state.core()?.diary_delete(id).map_err(err)
+}
+
+// ---------- AirPlay ----------
+
+/// Show Apple's AirPlay button over the player's slot, or hide it.
+#[tauri::command]
+pub fn airplay_place(app: tauri::AppHandle, rect: Option<crate::airplay::Rect>) {
+    crate::airplay::place(&app, rect);
+}
+
+/// Play, pause, seek or stop while the TV is playing.
+#[tauri::command]
+pub fn airplay_control(app: tauri::AppHandle, action: String, position: Option<f64>) -> CmdResult<()> {
+    use crate::airplay::Control;
+    let c = match (action.as_str(), position) {
+        ("play", _) => Control::Play,
+        ("pause", _) => Control::Pause,
+        ("seek", Some(p)) if p.is_finite() && p >= 0.0 => Control::Seek(p),
+        ("stop", _) => Control::Stop,
+        _ => return Err(format!("unknown AirPlay action `{action}`")),
+    };
+    crate::airplay::control(&app, c);
+    Ok(())
 }
 
 // ---------- Torrents ----------

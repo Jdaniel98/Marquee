@@ -191,3 +191,9 @@ export const Calendar = (p: P) => (
     <path d="M3.5 10h17M8 3v4M16 3v4" />
   </svg>
 );
+export const AirplayIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M6 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1" />
+    <path d="M12 14l5 6H7z" fill="currentColor" stroke="none" />
+  </svg>
+);
