@@ -25,7 +25,12 @@ export const airplay = {
   pause: () => invoke<void>("airplay_control", { action: "pause", position: null }),
   seek: (position: number) => invoke<void>("airplay_control", { action: "seek", position }),
   stop: () => invoke<void>("airplay_control", { action: "stop", position: null }),
+  /** Repackage what's playing for the TV, from where it is now. */
+  prepare: () => invoke<void>("airplay_prepare"),
 };
+
+/** Whether a repackaged stream is being made or waiting for a TV. */
+export type Prep = "idle" | "preparing" | "ready";
 
 export function useAirplayState(): AirplayState {
   const [state, setState] = useState<AirplayState>(IDLE);
@@ -39,46 +44,52 @@ export function useAirplayState(): AirplayState {
 }
 
 /**
- * Whether the TV could fetch this source itself: a plain http(s) link with
- * no extra headers, or a torrent (shared on the home network). `null` when
- * it can; otherwise why not.
+ * Why this source can't AirPlay at all, or `null`. Links that need request
+ * headers can: Marquee repackages them, sending the headers itself.
  */
 export function shareBlock(item: StreamItem): string | null {
-  if (item.kind.kind === "torrent") return null;
-  if (item.kind.kind !== "playable") return "AirPlay isn't available for this kind of source.";
-  const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
-  if (Object.keys(headers).length > 0) {
-    return "This source needs request headers a TV can't send, so it can't AirPlay.";
-  }
-  return null;
+  if (item.kind.kind === "torrent" || item.kind.kind === "playable") return null;
+  return "AirPlay isn't available for this kind of source.";
 }
 
-export const isShareable = (item: StreamItem) => shareBlock(item) === null;
+/**
+ * Whether the TV could fetch the source itself: a plain http(s) link with
+ * no extra headers, or a torrent (shared on the home network).
+ */
+export function isShareable(item: StreamItem): boolean {
+  if (item.kind.kind === "torrent") return true;
+  if (item.kind.kind !== "playable") return false;
+  const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
+  return Object.keys(headers).length === 0;
+}
 
 /**
- * Whether the TV could play what's loaded, judged from what mpv found:
- * MP4/MOV or HLS, H.264 or HEVC, AAC or Dolby audio.
+ * How what's loaded can reach a TV, judged from what mpv found:
+ * - `direct`: the TV plays the source itself (MP4/MOV or HLS, H.264 or
+ *   HEVC, AAC or Dolby audio, a link it can fetch).
+ * - `prepare`: Marquee repackages it first (MKV, other audio, or a link
+ *   needing headers). The video is copied as it is, so it must be H.264
+ *   or HEVC.
+ * - `none`: it can't, with the reason.
  */
-export function airplayable(
-  state: PlayerState,
-  shareable: boolean,
-  block?: string | null,
-): { ok: boolean; reason: string } {
-  if (!shareable) return { ok: false, reason: block ?? "AirPlay isn't available for this source." };
-  if (!state.loaded) return { ok: false, reason: "Loading…" };
-  const container = state.fileFormat ?? "";
-  if (!/mp4|mov|hls/.test(container)) {
-    const name = container.includes("matroska") ? "MKV" : container.toUpperCase() || "this format";
-    return {
-      ok: false,
-      reason: `TVs can't play ${name} files over AirPlay yet. Choose an MP4 source; MKV support is coming.`,
-    };
-  }
+export type AirplayMode = { mode: "direct" | "prepare" | "none"; reason: string };
+
+const NATIVE_AUDIO = ["aac", "ac3", "eac3", "mp3", "alac"];
+
+export function airplayable(state: PlayerState, shareable: boolean, block?: string | null): AirplayMode {
+  if (block) return { mode: "none", reason: block };
+  if (!state.loaded) return { mode: "none", reason: "Loading…" };
   if (state.videoFormat && !["h264", "hevc"].includes(state.videoFormat)) {
-    return { ok: false, reason: `TVs can't play ${state.videoFormat.toUpperCase()} video over AirPlay.` };
+    return { mode: "none", reason: `TVs can't play ${state.videoFormat.toUpperCase()} video over AirPlay.` };
   }
-  if (state.audioCodec && !["aac", "ac3", "eac3", "mp3", "alac"].includes(state.audioCodec)) {
-    return { ok: false, reason: `TVs can't play ${state.audioCodec.toUpperCase()} audio over AirPlay.` };
-  }
-  return { ok: true, reason: "AirPlay" };
+  const container = state.fileFormat ?? "";
+  const nativeContainer = /mp4|mov|hls/.test(container);
+  const nativeAudio = !state.audioCodec || NATIVE_AUDIO.includes(state.audioCodec);
+  if (shareable && nativeContainer && nativeAudio) return { mode: "direct", reason: "AirPlay" };
+  const what = !nativeContainer
+    ? `${container.includes("matroska") ? "MKV" : container.toUpperCase() || "This"} files need`
+    : !nativeAudio
+      ? `${state.audioCodec!.toUpperCase()} audio needs`
+      : "This link needs";
+  return { mode: "prepare", reason: `AirPlay: ${what} preparing for your TV first` };
 }

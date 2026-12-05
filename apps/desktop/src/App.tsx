@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DiarySheet, type DiaryTarget } from "./components/DiarySheet";
 import { Hud } from "./components/Hud";
 import { RateToast } from "./components/RateToast";
@@ -13,7 +13,7 @@ import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
 import { useSubtitles } from "./lib/subtitles";
 import { useTorrentStats } from "./lib/torrent";
-import { airplay, airplayable, useAirplayState } from "./lib/airplay";
+import { airplay, airplayable, useAirplayState, type Prep } from "./lib/airplay";
 import { AirplayScreen } from "./components/AirplayScreen";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
@@ -166,6 +166,31 @@ export default function App() {
   const airplayState = useAirplayState();
   const canAirplay = airplayable(state, !!nowPlaying?.shareable, nowPlaying?.shareBlock);
 
+  // Repackaging for AirPlay belongs to one video; a new one starts over.
+  const [airplayPrep, setAirplayPrep] = useState<Prep>("idle");
+  const prepFor = useRef<NowPlaying | null>(null);
+  useEffect(() => {
+    prepFor.current = nowPlaying;
+    setAirplayPrep("idle");
+  }, [nowPlaying]);
+  useEffect(() => {
+    const off = listen("airplay://unprepared", () => setAirplayPrep("idle"));
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, []);
+  const prepareAirplay = useCallback(async () => {
+    const forVideo = prepFor.current;
+    setAirplayPrep("preparing");
+    try {
+      await airplay.prepare();
+      if (prepFor.current === forVideo) setAirplayPrep("ready");
+    } catch (e) {
+      if (prepFor.current === forVideo) setAirplayPrep("idle");
+      say(String(e));
+    }
+  }, [say]);
+
   const upNext = useUpNext({
     nowPlaying,
     state,
@@ -267,6 +292,8 @@ export default function App() {
           torrent={torrentStats}
           canAirplay={canAirplay}
           airplayActive={airplayState.active}
+          airplayPrep={airplayPrep}
+          onAirplayPrepare={prepareAirplay}
           tracksOpen={tracksOpen}
           onTracks={setTracksOpen}
           onToggleHud={() => setShowHud((v) => !v)}

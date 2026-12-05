@@ -79,6 +79,8 @@ pub async fn player_play(
 ) -> CmdResult<PlayResult> {
     let core = state.core()?;
     let is_torrent = req.torrent.is_some();
+    // Whatever was being repackaged for the TV belongs to the last video.
+    state.cast.set_source(None);
     let url = match req.torrent {
         Some(t) => {
             let prefs = core.torrent_prefs().map_err(err)?;
@@ -101,7 +103,7 @@ pub async fn player_play(
             // link to the same stream (same one-time token).
             if cfg!(target_os = "macos") {
                 let lan = state.torrents.share_on_lan(&opened).await;
-                crate::airplay::set_source(&app, lan);
+                crate::airplay::set_source(&app, lan.map(crate::airplay::Item::direct));
             }
             opened.url
         }
@@ -123,8 +125,14 @@ pub async fn player_play(
     // offered to AirPlay. Torrents were handled above.
     if !is_torrent {
         let shareable = crate::airplay::shareable(&url, !req.headers.is_empty());
-        crate::airplay::set_source(&app, shareable.then(|| url.clone()));
+        crate::airplay::set_source(&app, shareable.then(|| crate::airplay::Item::direct(url.clone())));
     }
+    // If the TV can't play it as it is, Marquee can repackage it on request;
+    // ffmpeg runs here, so the local torrent link is fine.
+    state.cast.set_source(Some(crate::cast::Source {
+        url: url.clone(),
+        headers: req.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+    }));
     let opts = LoadOptions {
         start: resumed_at,
         headers: req.headers.into_iter().collect(),
@@ -151,6 +159,7 @@ pub async fn player_command(
         crate::airplay::set_source(&app, None);
         crate::airplay::place(&app, None);
         *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        state.cast.set_source(None);
         state.torrents.close_active().await;
     }
     Ok(())
@@ -546,9 +555,43 @@ pub fn airplay_place(app: tauri::AppHandle, rect: Option<crate::airplay::Rect>) 
     crate::airplay::place(&app, rect);
 }
 
+/// Repackage what's playing into something the TV can play (MKV, or a
+/// link that needs headers), from where the person is. The AirPlay button
+/// then hands that to the TV. Takes a few seconds; ffmpeg must be installed.
+#[tauri::command]
+pub async fn airplay_prepare(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
+    let ps = state.player()?.state();
+    let at = ps.position.unwrap_or(0.0);
+    let session = state.cast.start_at(&ps, at).await.map_err(cast_error)?;
+    crate::airplay::set_source(
+        &app,
+        Some(crate::airplay::Item {
+            url: session.url,
+            offset: session.offset,
+            full_duration: ps.duration,
+            prepared: true,
+        }),
+    );
+    Ok(())
+}
+
+/// ffmpeg's errors, in words a person can act on.
+fn cast_error(e: String) -> String {
+    if e.contains("ffmpeg isn't installed") {
+        "AirPlay for this file needs ffmpeg. Install it with `sudo port install ffmpeg` (MacPorts) or `brew install ffmpeg`, then try again.".into()
+    } else {
+        e
+    }
+}
+
 /// Play, pause, seek or stop while the TV is playing.
 #[tauri::command]
-pub fn airplay_control(app: tauri::AppHandle, action: String, position: Option<f64>) -> CmdResult<()> {
+pub async fn airplay_control(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+    position: Option<f64>,
+) -> CmdResult<()> {
     use crate::airplay::Control;
     let c = match (action.as_str(), position) {
         ("play", _) => Control::Play,
@@ -557,6 +600,26 @@ pub fn airplay_control(app: tauri::AppHandle, action: String, position: Option<f
         ("stop", _) => Control::Stop,
         _ => return Err(format!("unknown AirPlay action `{action}`")),
     };
+    // A repackaged stream only has what ffmpeg has made so far. Seeking
+    // outside that starts a new session there; the TV keeps going.
+    if let (Control::Seek(target), Some(session)) = (&c, state.cast.session()) {
+        let made = state.cast.produced().await;
+        let outside = *target < session.offset || *target > session.offset + made - 4.0;
+        if outside {
+            let ps = state.player()?.state();
+            let next = state.cast.start_at(&ps, *target).await.map_err(cast_error)?;
+            crate::airplay::set_source(
+                &app,
+                Some(crate::airplay::Item {
+                    url: next.url,
+                    offset: next.offset,
+                    full_duration: ps.duration,
+                    prepared: true,
+                }),
+            );
+            return Ok(());
+        }
+    }
     crate::airplay::control(&app, c);
     Ok(())
 }

@@ -4,7 +4,7 @@ import { formatTime, mbps, player, tooSlow, type PlayerState } from "../lib/play
 import type { TorrentStats } from "../lib/api";
 import type { Subtitles } from "../lib/subtitles";
 import { torrentLine } from "../lib/torrent";
-import { airplay } from "../lib/airplay";
+import { airplay, type AirplayMode, type Prep } from "../lib/airplay";
 import { AirplayIcon, Back10, Captions, Chevron, Expand, Fwd10, Gauge, Pause, Play, Volume } from "./icons";
 import { TracksPanel } from "./TracksPanel";
 
@@ -16,9 +16,12 @@ interface Props {
   subs: Subtitles;
   /** Engine numbers when playing a torrent. */
   torrent: TorrentStats | null;
-  /** Whether a TV could play this over AirPlay, and why not. */
-  canAirplay: { ok: boolean; reason: string };
+  /** Whether a TV could play this over AirPlay, and how. */
+  canAirplay: AirplayMode;
   airplayActive: boolean;
+  /** A repackaged stream for the TV, when `canAirplay` is `prepare`. */
+  airplayPrep: Prep;
+  onAirplayPrepare: () => void;
   tracksOpen: boolean;
   onTracks: (open: boolean) => void;
   onToggleHud: () => void;
@@ -36,6 +39,8 @@ export function PlayerView({
   torrent,
   canAirplay,
   airplayActive,
+  airplayPrep,
+  onAirplayPrepare,
   tracksOpen,
   onTracks,
   onToggleHud,
@@ -68,7 +73,8 @@ export function PlayerView({
 
   // Apple's AirPlay button is a native view drawn over this slot, so it has
   // to follow the controls: shown with them, hidden with them.
-  const showAirplay = visible && canAirplay.ok && !tracksOpen && !airplayActive;
+  const picker = canAirplay.mode === "direct" || (canAirplay.mode === "prepare" && airplayPrep === "ready");
+  const showAirplay = visible && picker && !tracksOpen && !airplayActive;
   useEffect(() => {
     if (!showAirplay) {
       airplay.place(null);
@@ -219,8 +225,23 @@ export function PlayerView({
                 <option key={s} value={String(s)}>{s}×</option>
               ))}
             </select>
-            {canAirplay.ok ? (
-              <span ref={airplaySlot} className="airplay-slot" title="AirPlay" />
+            {picker ? (
+              <span className="airplay-wrap">
+                <span ref={airplaySlot} className="airplay-slot" title="AirPlay" />
+                {canAirplay.mode === "prepare" && !airplayActive && (
+                  <span className="airplay-hint" role="status">Ready. Choose your TV</span>
+                )}
+              </span>
+            ) : canAirplay.mode === "prepare" ? (
+              <button
+                className="icon-btn"
+                onClick={onAirplayPrepare}
+                disabled={airplayPrep === "preparing"}
+                title={airplayPrep === "preparing" ? "Preparing for your TV…" : canAirplay.reason}
+                aria-label={airplayPrep === "preparing" ? "Preparing for your TV" : canAirplay.reason}
+              >
+                {airplayPrep === "preparing" ? <span className="spinner small" /> : <AirplayIcon />}
+              </button>
             ) : (
               <button className="icon-btn" disabled title={canAirplay.reason} aria-label={canAirplay.reason}>
                 <AirplayIcon />

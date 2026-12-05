@@ -2975,6 +2975,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "marquee-cast"
+version = "0.0.1"
+dependencies = [
+ "axum",
+ "reqwest",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "marquee-core"
 version = "0.0.1"
 dependencies = [
@@ -2995,6 +3007,7 @@ name = "marquee-desktop"
 version = "0.0.1"
 dependencies = [
  "addon-client",
+ "marquee-cast",
  "marquee-core",
  "marquee-torrent",
  "mpv-host",
@@ -5505,6 +5518,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

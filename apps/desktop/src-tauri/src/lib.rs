@@ -2,6 +2,7 @@
 //! between the player and the app core.
 
 mod airplay;
+mod cast;
 mod commands;
 mod torrents;
 mod video;
@@ -23,6 +24,7 @@ pub struct AppState {
     now_playing: Mutex<Option<NowPlaying>>,
     mode: video::Mode,
     torrents: torrents::Torrents,
+    cast: Arc<cast::Cast>,
 }
 
 /// What's in the player, so progress can be saved against the right title.
@@ -135,6 +137,11 @@ impl AppState {
         }
     }
 
+    /// Stop repackaging (AirPlay ended, or nobody picked a TV).
+    fn stop_cast(&self) {
+        self.cast.stop_in_background();
+    }
+
     /// Progress while the TV plays, so resume, Up Next and the Diary work.
     fn save_external_progress(&self, position: f64, duration: f64) -> Option<DiaryEntry> {
         let core = self.core.get()?;
@@ -183,6 +190,7 @@ pub fn run() {
             now_playing: Mutex::new(None),
             mode,
             torrents: torrents::Torrents::default(),
+            cast: Arc::default(),
         })
         .setup(move |app| {
             let db_path = app.path().app_data_dir()?.join("marquee.db");
@@ -198,6 +206,9 @@ pub fn run() {
             app.state::<AppState>()
                 .torrents
                 .set_dir(app.path().app_cache_dir()?.join("torrents"));
+            app.state::<AppState>()
+                .cast
+                .set_dir(app.path().app_cache_dir()?.join("airplay"));
             video::setup(app.handle().clone(), mode)?;
             airplay::start_polling(app.handle().clone());
             Ok(())
@@ -252,6 +263,7 @@ pub fn run() {
             commands::diary_update,
             commands::diary_delete,
             commands::airplay_place,
+            commands::airplay_prepare,
             commands::airplay_control,
             commands::torrent_stats,
             commands::torrent_prefs,

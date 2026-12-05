@@ -35,6 +35,31 @@ pub struct AirplayState {
     pub paused: bool,
 }
 
+/// What to load for the TV.
+#[derive(Debug, Clone)]
+pub struct Item {
+    pub url: String,
+    /// Where the item starts in the video: 0 for a direct link, the
+    /// session's start for a repackaged one.
+    pub offset: f64,
+    /// The whole video's length, when the item's own is unknown (a
+    /// repackaged playlist grows while it's made).
+    pub full_duration: Option<f64>,
+    /// Repackaged on request: dropped if no TV is picked soon.
+    pub prepared: bool,
+}
+
+impl Item {
+    pub fn direct(url: String) -> Self {
+        Self {
+            url,
+            offset: 0.0,
+            full_duration: None,
+            prepared: false,
+        }
+    }
+}
+
 /// A stream the TV could fetch by itself: http(s), not on this machine,
 /// and needing no extra request headers.
 pub fn shareable(url: &str, has_headers: bool) -> bool {
@@ -65,7 +90,7 @@ mod platform {
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSURL};
     use tauri::{AppHandle, Emitter, Manager};
 
-    use super::{AirplayState, Rect};
+    use super::{AirplayState, Item, Rect};
     use crate::AppState;
 
     struct Bridge {
@@ -75,7 +100,31 @@ mod platform {
         parent: Retained<NSView>,
         active: bool,
         last_saved: Instant,
+        offset: f64,
+        full_duration: Option<f64>,
+        /// The loaded item is a repackaging session, not the source itself.
+        repackaged: bool,
+        /// Replacing the item mid-AirPlay (a seek past what's been made)
+        /// briefly reads as AirPlay ending; ignore that until then.
+        switching_until: Option<Instant>,
+        /// When a repackaged item was loaded, while no TV is picked.
+        prepared_at: Option<Instant>,
     }
+
+    impl Bridge {
+        /// Drop the loaded item.
+        fn clear(&mut self) {
+            // SAFETY: main thread (the bridge only lives there).
+            unsafe { self.player.replaceCurrentItemWithPlayerItem(None) };
+            self.offset = 0.0;
+            self.full_duration = None;
+            self.repackaged = false;
+            self.prepared_at = None;
+        }
+    }
+
+    /// A prepared item nobody AirPlays is dropped after this, stopping ffmpeg.
+    const PREPARED_FOR: Duration = Duration::from_secs(120);
 
     thread_local! {
         // AppKit and AVFoundation objects stay on the main thread.
@@ -126,29 +175,49 @@ mod platform {
                     parent,
                     active: false,
                     last_saved: Instant::now(),
+                    offset: 0.0,
+                    full_duration: None,
+                    repackaged: false,
+                    switching_until: None,
+                    prepared_at: None,
                 })
             });
         }
     }
 
     /// Load (or clear) the stream the TV would play. Nothing is fetched
-    /// until AirPlay starts beyond the item's metadata.
-    pub fn set_source(app: &AppHandle, url: Option<String>) {
+    /// until AirPlay starts beyond the item's metadata. While AirPlaying,
+    /// a new item keeps playing on the TV (a seek that needed a new
+    /// repackaging session).
+    pub fn set_source(app: &AppHandle, item: Option<Item>) {
         let _ = app.run_on_main_thread(move || {
-            BRIDGE.with(|b| {
-                let b = b.borrow();
-                let Some(b) = b.as_ref() else { return };
+            BRIDGE.with(|cell| {
+                let mut guard = cell.borrow_mut();
+                let Some(b) = guard.as_mut() else { return };
                 let Some(mtm) = MainThreadMarker::new() else {
                     return;
                 };
+                b.offset = item.as_ref().map_or(0.0, |i| i.offset);
+                b.full_duration = item.as_ref().and_then(|i| i.full_duration);
+                b.repackaged = item.as_ref().is_some_and(|i| i.prepared);
+                b.prepared_at = item
+                    .as_ref()
+                    .filter(|i| i.prepared && !b.active)
+                    .map(|_| Instant::now());
                 // SAFETY: main thread; objects owned by the bridge.
                 unsafe {
-                    let item = url
-                        .as_deref()
-                        .and_then(|u| NSURL::URLWithString(&NSString::from_str(u)))
+                    let av = item
+                        .as_ref()
+                        .and_then(|i| NSURL::URLWithString(&NSString::from_str(&i.url)))
                         .map(|u| AVPlayerItem::playerItemWithURL(&u, mtm));
-                    b.player.pause();
-                    b.player.replaceCurrentItemWithPlayerItem(item.as_deref());
+                    if b.active && av.is_some() {
+                        b.switching_until = Some(Instant::now() + Duration::from_secs(10));
+                        b.player.replaceCurrentItemWithPlayerItem(av.as_deref());
+                        b.player.play();
+                    } else {
+                        b.player.pause();
+                        b.player.replaceCurrentItemWithPlayerItem(av.as_deref());
+                    }
                 }
             })
         });
@@ -198,7 +267,7 @@ mod platform {
                     match c {
                         Control::Play => b.player.play(),
                         Control::Pause => b.player.pause(),
-                        Control::Seek(s) => b.player.seekToTime(time(s)),
+                        Control::Seek(s) => b.player.seekToTime(time(s - b.offset)),
                         Control::Stop => {
                             // Turning external playback off routes it back
                             // here; the poll sees that and hands over to mpv.
@@ -237,20 +306,28 @@ mod platform {
                     b.player.rate(),
                 )
             };
-            match (b.active, external) {
+            let switching = b.switching_until.is_some_and(|t| Instant::now() < t);
+            if external {
+                b.switching_until = None;
+            }
+            // Positions in the whole video, not the item.
+            let position = position.map(|p| p + b.offset);
+            let duration = b.full_duration.or(duration.map(|d| d + b.offset));
+            match (b.active, external || (b.active && switching)) {
                 (false, true) => {
                     // A TV was picked: continue there from mpv's position.
                     let from = state.player_position();
                     // SAFETY: main thread.
                     unsafe {
                         if let Some(p) = from {
-                            b.player.seekToTime(time(p));
+                            b.player.seekToTime(time(p - b.offset));
                         }
                         b.player.setMuted(false);
                         b.player.play();
                     }
                     state.pause_local(true);
                     b.active = true;
+                    b.prepared_at = None;
                     b.last_saved = Instant::now();
                     tracing::info!(from = ?from, "AirPlay started");
                 }
@@ -266,6 +343,13 @@ mod platform {
                     }
                     state.pause_local(false);
                     b.active = false;
+                    // A repackaged item isn't reused: the next AirPlay makes
+                    // a fresh one from wherever the person is then.
+                    if b.repackaged {
+                        b.clear();
+                        state.stop_cast();
+                        let _ = app.emit("airplay://unprepared", ());
+                    }
                     tracing::info!(at = ?position, "AirPlay stopped");
                     let _ = app.emit("airplay://state", AirplayState::default());
                     return;
@@ -273,6 +357,12 @@ mod platform {
                 _ => {}
             }
             if !b.active {
+                if b.prepared_at.is_some_and(|t| t.elapsed() > PREPARED_FOR) {
+                    // Nobody picked a TV: stop ffmpeg.
+                    b.clear();
+                    state.stop_cast();
+                    let _ = app.emit("airplay://unprepared", ());
+                }
                 return;
             }
             if let (Some(p), Some(d)) = (position, duration)
@@ -300,7 +390,7 @@ mod platform {
 mod platform {
     use tauri::AppHandle;
 
-    use super::Rect;
+    use super::{Item, Rect};
 
     pub enum Control {
         Play,
@@ -309,7 +399,7 @@ mod platform {
         Stop,
     }
 
-    pub fn set_source(_app: &AppHandle, _url: Option<String>) {}
+    pub fn set_source(_app: &AppHandle, _item: Option<Item>) {}
     pub fn place(_app: &AppHandle, _rect: Option<Rect>) {}
     pub fn control(_app: &AppHandle, _c: Control) {}
     pub fn start_polling(_app: AppHandle) {}

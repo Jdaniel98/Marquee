@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 addon-client.workspace = true
 marquee-core.workspace = true
+marquee-cast.workspace = true
 marquee-torrent.workspace = true
 mpv-host.workspace = true
 serde.workspace = true
