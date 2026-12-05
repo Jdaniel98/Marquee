@@ -8,7 +8,7 @@ use addon_client::{Meta, MetaPreview};
 use marquee_core::{
     CatalogRow, DiaryEdit, DiaryEntry, DiaryInput, DiaryStats, EpisodeArt, InstalledAddon, Memberships,
     Playlist, Progress, Rating, SavedTitle, Segment, SkipPrefs, SkipQuery, StreamGroup, SubtitlePrefs,
-    SubtitleSource, TitleRef, UpNext,
+    SubtitleSource, TitleRef, TorrentPrefs, UpNext,
 };
 use mpv_host::{LoadOptions, PlayerState, PropValue};
 use serde::{Deserialize, Serialize};
@@ -32,10 +32,27 @@ pub fn player_load(state: State<'_, AppState>, source: String) -> CmdResult<()> 
     state.player()?.load(&source).map_err(err)
 }
 
+/// A torrent to play, as the addon described it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentSource {
+    info_hash: String,
+    #[serde(default)]
+    file_idx: Option<u32>,
+    #[serde(default)]
+    file_name: Option<String>,
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayRequest {
-    url: String,
+    /// A direct link. Ignored when `torrent` is set.
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    torrent: Option<TorrentSource>,
     #[serde(default)]
     headers: BTreeMap<String, String>,
     item: PlayContext,
@@ -52,9 +69,37 @@ pub struct PlayResult {
 }
 
 /// Play a title's stream, resuming where it was left and saving progress.
+/// A torrent is opened in the engine first (finding peers can take a while),
+/// and played from the engine's local address.
 #[tauri::command]
-pub fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<PlayResult> {
+pub async fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<PlayResult> {
     let core = state.core()?;
+    let url = match req.torrent {
+        Some(t) => {
+            let prefs = core.torrent_prefs().map_err(err)?;
+            let opened = state
+                .torrents
+                .open(
+                    &prefs,
+                    marquee_torrent::Request {
+                        info_hash: t.info_hash,
+                        file_idx: t.file_idx.map(|i| i as usize),
+                        file_name: t.file_name,
+                        sources: t.sources.into_iter().take(60).collect(),
+                        season: req.item.season,
+                        episode: req.item.episode,
+                        peers: vec![],
+                    },
+                )
+                .await?;
+            opened.url
+        }
+        None => {
+            state.torrents.close_active().await;
+            req.url
+                .ok_or_else(|| "This source has no link to play.".to_owned())?
+        }
+    };
     let resumed_at = if req.from_start {
         None
     } else {
@@ -67,7 +112,7 @@ pub fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<Pl
         start: resumed_at,
         headers: req.headers.into_iter().collect(),
     };
-    state.player()?.load_with(&req.url, &opts).map_err(err)?;
+    state.player()?.load_with(&url, &opts).map_err(err)?;
     *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = Some(NowPlaying {
         ctx: req.item,
         last_saved: Instant::now(),
@@ -77,11 +122,13 @@ pub fn player_play(state: State<'_, AppState>, req: PlayRequest) -> CmdResult<Pl
 }
 
 #[tauri::command]
-pub fn player_command(state: State<'_, AppState>, name: String, args: Vec<String>) -> CmdResult<()> {
+pub async fn player_command(state: State<'_, AppState>, name: String, args: Vec<String>) -> CmdResult<()> {
+    state.player()?.command(&name, &args).map_err(err)?;
     if name == "stop" {
         *state.now_playing.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        state.torrents.close_active().await;
     }
-    state.player()?.command(&name, &args).map_err(err)
+    Ok(())
 }
 
 #[tauri::command]
@@ -464,6 +511,36 @@ pub fn diary_update(state: State<'_, AppState>, id: i64, edit: DiaryEdit) -> Cmd
 #[tauri::command]
 pub fn diary_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     state.core()?.diary_delete(id).map_err(err)
+}
+
+// ---------- Torrents ----------
+
+/// Peers, speeds and progress of the torrent in the player.
+#[tauri::command]
+pub async fn torrent_stats(state: State<'_, AppState>) -> CmdResult<Option<marquee_torrent::Stats>> {
+    Ok(state.torrents.stats().await)
+}
+
+#[tauri::command]
+pub fn torrent_prefs(state: State<'_, AppState>) -> CmdResult<TorrentPrefs> {
+    state.core()?.torrent_prefs().map_err(err)
+}
+
+#[tauri::command]
+pub async fn set_torrent_prefs(state: State<'_, AppState>, prefs: TorrentPrefs) -> CmdResult<()> {
+    state.core()?.set_torrent_prefs(prefs.clone()).map_err(err)?;
+    state.torrents.settings_changed(&prefs).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn torrent_cache_size(state: State<'_, AppState>) -> CmdResult<u64> {
+    state.torrents.cache_size()
+}
+
+#[tauri::command]
+pub fn torrent_clear_cache(state: State<'_, AppState>) -> CmdResult<u64> {
+    state.torrents.clear_cache()
 }
 
 // ---------- Ratings ----------

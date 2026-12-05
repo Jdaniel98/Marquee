@@ -72,7 +72,7 @@ export type StreamKind =
   | { kind: "playable"; url: string }
   | { kind: "youTube"; id: string }
   | { kind: "external"; url: string }
-  | { kind: "torrent" }
+  | { kind: "torrent"; infoHash: string; fileIdx: number | null }
   | { kind: "unsupported" };
 
 export interface StreamItem {
@@ -83,7 +83,9 @@ export interface StreamItem {
   bingeGroup: string | null;
   playable: boolean;
   stream: {
-    behaviorHints?: { proxyHeaders?: { request?: Record<string, string> } };
+    url?: string | null;
+    sources?: string[];
+    behaviorHints?: { proxyHeaders?: { request?: Record<string, string> }; filename?: string | null };
     subtitles?: AddonSubtitle[];
   };
 }
@@ -96,6 +98,42 @@ export interface Rating {
   votes: number | null;
   url: string | null;
   certified: boolean;
+}
+
+export interface TorrentStats {
+  peers: number;
+  seeders: number;
+  /** Bytes per second. */
+  downloadSpeed: number;
+  uploadSpeed: number;
+  downloaded: number;
+  fileLen: number;
+  uploaded: number;
+  finished: boolean;
+  state: string;
+}
+
+export interface TorrentPrefs {
+  enabled: boolean;
+  upload: boolean;
+  cacheGb: number;
+}
+
+/** What the engine needs to open a torrent source. */
+function torrentSource(item: StreamItem) {
+  if (item.kind.kind !== "torrent") throw new Error("not a torrent");
+  const sources = [...(item.stream.sources ?? [])];
+  // Trackers carried in a magnet link.
+  const magnet = item.stream.url?.startsWith("magnet:?") ? item.stream.url : null;
+  if (magnet) {
+    for (const [k, v] of new URLSearchParams(magnet.slice("magnet:?".length))) if (k === "tr") sources.push(`tracker:${v}`);
+  }
+  return {
+    infoHash: item.kind.infoHash,
+    fileIdx: item.kind.fileIdx,
+    fileName: item.stream.behaviorHints?.filename ?? null,
+    sources,
+  };
 }
 
 /** A subtitle file as an addon lists it. */
@@ -309,6 +347,21 @@ export const api = {
 
   play: (url: string, item: PlayContext, headers: Record<string, string> = {}, fromStart = false) =>
     invoke<{ resumedAt: number | null }>("player_play", { req: { url, item, headers, fromStart } }),
+  /** Play a source from an addon: a direct link, or a torrent through the engine. */
+  playItem: (source: StreamItem, item: PlayContext, fromStart = false) => {
+    if (source.kind.kind === "torrent") {
+      return invoke<{ resumedAt: number | null }>("player_play", {
+        req: { torrent: torrentSource(source), item, fromStart },
+      });
+    }
+    if (source.kind.kind !== "playable") return Promise.reject(new Error("This source can't be played here."));
+    return api.play(source.kind.url, item, source.stream.behaviorHints?.proxyHeaders?.request ?? {}, fromStart);
+  },
+  torrentStats: () => invoke<TorrentStats | null>("torrent_stats"),
+  torrentPrefs: () => invoke<TorrentPrefs>("torrent_prefs"),
+  setTorrentPrefs: (prefs: TorrentPrefs) => invoke<void>("set_torrent_prefs", { prefs }),
+  torrentCacheSize: () => invoke<number>("torrent_cache_size"),
+  torrentClearCache: () => invoke<number>("torrent_clear_cache"),
 
   subtitles: (kind: string, id: string, fromStream: (AddonSubtitle & { addonName: string })[]) =>
     invoke<SubtitleSource[]>("subtitles", { kind, id, fromStream }),

@@ -19,6 +19,7 @@ mod skip;
 mod store;
 mod subtitles;
 mod tmdb;
+mod torrents;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -39,6 +40,7 @@ pub use skip::{Segment, SegmentKind, SegmentSource, SkipPrefs, SkipQuery, segmen
 pub use store::{InstalledAddon, Progress, ProgressUpdate};
 pub use subtitles::{SubtitlePrefs, SubtitleSource};
 pub use tmdb::EpisodeArt;
+pub use torrents::TorrentPrefs;
 
 /// The app core. Cheap to clone.
 #[derive(Clone)]

@@ -10,7 +10,7 @@ interface Props {
   onPlaying: (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[] },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean },
   ) => void;
   onClose: () => void;
 }
@@ -18,7 +18,7 @@ interface Props {
 function Badges({ item }: { item: StreamItem }) {
   const q = item.quality;
   const res = q.resolution === 2160 ? "4K" : q.resolution ? `${q.resolution}p` : null;
-  const tags = [res, q.dolbyVision ? "Dolby Vision" : q.hdr ? "HDR" : null, q.codec?.toUpperCase(), q.atmos ? "Atmos" : null, formatSize(q.sizeBytes)];
+  const tags = [item.kind.kind === "torrent" ? "Torrent" : null, res, q.dolbyVision ? "Dolby Vision" : q.hdr ? "HDR" : null, q.codec?.toUpperCase(), q.atmos ? "Atmos" : null, formatSize(q.sizeBytes)];
   return (
     <span className="badges">
       {tags.filter(Boolean).map((t) => (
@@ -67,12 +67,17 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
       await openUrl(item.kind.url);
       return;
     }
-    if (item.kind.kind !== "playable") return;
+    if (!item.playable) return;
     setStarting(key);
+    setError(null);
     try {
-      const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
-      const { resumedAt } = await api.play(item.kind.url, context, headers);
-      onPlaying(heading, resumedAt, { bingeGroup: item.bingeGroup, addonUrl, streamSubtitles: item.stream.subtitles ?? [] });
+      const { resumedAt } = await api.playItem(item, context);
+      onPlaying(heading, resumedAt, {
+        bingeGroup: item.bingeGroup,
+        addonUrl,
+        streamSubtitles: item.stream.subtitles ?? [],
+        torrent: item.kind.kind === "torrent",
+      });
     } catch (e) {
       setError(String(e));
       setStarting(null);
@@ -117,7 +122,18 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
                       </span>
                       {item.details && <span className="source-details">{item.details}</span>}
                       <span className="source-action">
-                        {starting === key ? <span className="spinner small" /> : item.kind.kind === "external" ? "Open in browser" : item.playable ? <Play width={16} height={16} /> : "Not supported"}
+                        {starting === key ? (
+                          <>
+                            <span className="spinner small" />
+                            {item.kind.kind === "torrent" && <span className="muted">Finding peers…</span>}
+                          </>
+                        ) : item.kind.kind === "external" ? (
+                          "Open in browser"
+                        ) : item.playable ? (
+                          <Play width={16} height={16} />
+                        ) : (
+                          "Not supported"
+                        )}
                       </span>
                     </button>
                   );
@@ -143,7 +159,7 @@ export function SourcePicker({ kind, context, heading, onPlaying, onClose }: Pro
           )}
           {torrents > 0 && (
             <p className="sheet-foot">
-              {torrents} torrent {torrents === 1 ? "result" : "results"} hidden. Marquee plays direct links only.
+              {torrents} torrent {torrents === 1 ? "result" : "results"} hidden. Turn on Torrent streaming in Addons to play them.
             </p>
           )}
           {error && <p className="sheet-error">{error}</p>}

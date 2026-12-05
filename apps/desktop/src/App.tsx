@@ -12,6 +12,7 @@ import type { AddonSubtitle, DiaryEntry, PlayContext, Progress } from "./lib/api
 import { handleArrowNav } from "./lib/focus";
 import { useSkip } from "./lib/skip";
 import { useSubtitles } from "./lib/subtitles";
+import { useTorrentStats } from "./lib/torrent";
 import { useUpNext, type NowPlaying } from "./lib/upNext";
 import { formatTime, player, usePlayerState, type MetaPreview, type SpikeInfo } from "./lib/player";
 import { Addons } from "./screens/Addons";
@@ -115,7 +116,7 @@ export default function App() {
   const startedPlaying = (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[] },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean },
   ) => {
     if (picking) {
       setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
@@ -158,6 +159,8 @@ export default function App() {
     state,
     fileKey: playing === null ? null : (nowPlaying?.context.videoId ?? `lab:${playing}`),
   });
+
+  const torrentStats = useTorrentStats(playing !== null && !!nowPlaying?.torrent);
 
   const upNext = useUpNext({
     nowPlaying,
@@ -243,12 +246,13 @@ export default function App() {
           showHud={showHud}
           blurStress={blurStress}
           subs={subs}
+          torrent={torrentStats}
           tracksOpen={tracksOpen}
           onTracks={setTracksOpen}
           onToggleHud={() => setShowHud((v) => !v)}
           onExit={exitPlayer}
         />
-        {showHud && <Hud state={state} info={info} blurStress={blurStress} />}
+        {showHud && <Hud state={state} info={info} blurStress={blurStress} torrent={torrentStats} />}
         {skipCtl.active && !upNext.next && (
           <SkipButton
             segment={skipCtl.active}

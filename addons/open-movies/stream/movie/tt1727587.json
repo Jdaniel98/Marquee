@@ -9,6 +9,16 @@
    "url": "https://storage.googleapis.com/androiddevelopers/samples_assets/gtv-videos-bucket/sample/Sintel.mp4",
    "name": "Open Movies\n720p",
    "description": "MP4 · H.264 · needs ~2–3 Mbps · Google sample bucket"
+  },
+  {
+   "infoHash": "08ada5a7a6183aae1e09d831df6748d566095a10",
+   "name": "Open Movies\nTorrent",
+   "description": "BitTorrent · Creative Commons · plays while peers share it",
+   "sources": [
+    "tracker:udp://tracker.opentrackr.org:1337/announce",
+    "tracker:udp://explodie.org:6969/announce",
+    "tracker:udp://tracker.empire-js.us:1337/announce"
+   ]
   }
  ]
 }

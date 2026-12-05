@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { TorrentStats } from "../lib/api";
 import { mbps, tooSlow, type PlayerState, type SpikeInfo } from "../lib/player";
+import { formatRate } from "../lib/torrent";
 
 /** Measures how often the webview itself paints, to check the UI layer holds 60 fps over video. */
 function useUiFps(): number {
@@ -25,7 +27,17 @@ function useUiFps(): number {
 
 const n = (v: number | null | undefined, digits = 0) => (v == null ? "–" : v.toFixed(digits));
 
-export function Hud({ state, info, blurStress }: { state: PlayerState; info: SpikeInfo | null; blurStress: boolean }) {
+export function Hud({
+  state,
+  info,
+  blurStress,
+  torrent,
+}: {
+  state: PlayerState;
+  info: SpikeInfo | null;
+  blurStress: boolean;
+  torrent?: TorrentStats | null;
+}) {
   const uiFps = useUiFps();
   const rows: [string, string, boolean?][] = [
     ["Mode", info?.mode ?? "–"],
@@ -45,6 +57,15 @@ export function Hud({ state, info, blurStress }: { state: PlayerState; info: Spi
     ],
     ["Blur stress", blurStress ? "on" : "off"],
   ];
+  if (torrent) {
+    const pct = torrent.fileLen > 0 ? Math.round((torrent.downloaded / torrent.fileLen) * 100) : 0;
+    rows.splice(
+      rows.length - 1,
+      0,
+      ["Peers", `${torrent.peers} (${torrent.seeders} seeding)`, torrent.peers === 0],
+      ["Torrent", `↓ ${formatRate(torrent.downloadSpeed)} · ↑ ${formatRate(torrent.uploadSpeed)} · ${pct}% of file`],
+    );
+  }
   return (
     <aside className="hud" aria-label="Playback stats">
       {rows.map(([k, v, warn]) => (

@@ -15,6 +15,19 @@
    "behaviorHints": {
     "bingeGroup": "openmovies-720p"
    }
+  },
+  {
+   "infoHash": "209c8226b299b308beaf2b9cd3fb49212dbd13ec",
+   "name": "Open Movies\nTorrent",
+   "description": "BitTorrent · Creative Commons · plays while peers share it",
+   "sources": [
+    "tracker:udp://tracker.opentrackr.org:1337/announce",
+    "tracker:udp://explodie.org:6969/announce",
+    "tracker:udp://tracker.empire-js.us:1337/announce"
+   ],
+   "behaviorHints": {
+    "bingeGroup": "openmovies-torrent"
+   }
   }
  ]
 }

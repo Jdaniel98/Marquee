@@ -11,6 +11,8 @@ export interface NowPlaying {
   addonUrl: string | null;
   /** Subtitle files the chosen stream carries itself. */
   streamSubtitles?: AddonSubtitle[];
+  /** Playing through the torrent engine. */
+  torrent?: boolean;
 }
 
 /** Look up the next episode this long before the end. */
@@ -118,11 +120,11 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
     async (auto: boolean) => {
       if (!next?.stream || !nowPlaying || advancing.current) return;
       const item = next.stream.item;
-      if (item.kind.kind !== "playable") return;
+      if (!item.playable) return;
       advancing.current = true;
       const { context, heading } = contextFor(next);
       try {
-        await api.play(item.kind.url, context, item.stream.behaviorHints?.proxyHeaders?.request ?? {});
+        await api.playItem(item, context);
         streak.current = auto ? streak.current + 1 : 0;
         setStreakSnapshot(streak.current);
         onAdvance({
@@ -132,6 +134,7 @@ export function useUpNext({ nowPlaying, state, onAdvance, onChooseSource, onStop
           bingeGroup: item.bingeGroup,
           addonUrl: next.stream.addonUrl,
           streamSubtitles: item.stream.subtitles ?? [],
+          torrent: item.kind.kind === "torrent",
         });
       } catch (e) {
         advancing.current = false;
