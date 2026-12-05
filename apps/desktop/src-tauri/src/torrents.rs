@@ -71,6 +71,19 @@ impl Torrents {
         Ok(opened)
     }
 
+    /// A home-network link to an opened stream, for AirPlay. `None` if the
+    /// machine has no network address to share on.
+    pub async fn share_on_lan(&self, opened: &Opened) -> Option<String> {
+        let engine = self.engine.lock().await.clone()?;
+        match engine.share_on_lan(opened).await {
+            Ok(url) => Some(url),
+            Err(e) => {
+                tracing::info!(error = %e, "torrent not shared for AirPlay");
+                None
+            }
+        }
+    }
+
     /// The player moved on from torrents (stopped, or plays a direct link).
     pub async fn close_active(&self) {
         let active = self.active.lock().unwrap_or_else(|e| e.into_inner()).take();

@@ -98,6 +98,9 @@ pub struct Opened {
     pub info_hash: String,
     pub file_name: String,
     pub file_len: u64,
+    /// The stream's token, for sharing it on the home network.
+    #[serde(skip)]
+    pub token: String,
 }
 
 /// Live numbers for one open torrent.
@@ -126,6 +129,8 @@ struct Opening {
 pub struct Engine {
     session: Arc<Session>,
     addr: SocketAddr,
+    /// Home-network listener, started the first time a stream is shared.
+    lan_addr: tokio::sync::Mutex<Option<SocketAddr>>,
     targets: Targets,
     /// Open torrents: info hash → (torrent, chosen file, file length).
     open: Mutex<std::collections::HashMap<String, Opening>>,
@@ -152,6 +157,7 @@ impl Engine {
         let engine = Arc::new(Self {
             session,
             addr,
+            lan_addr: tokio::sync::Mutex::new(None),
             targets,
             open: Mutex::default(),
             opts,
@@ -199,6 +205,7 @@ impl Engine {
                 file_id: opening.file_id,
                 mime: pick::mime(&name),
                 info_hash: info_hash.clone(),
+                lan: false,
             },
         );
         let opened = Opened {
@@ -206,12 +213,38 @@ impl Engine {
             info_hash: info_hash.clone(),
             file_name: name,
             file_len: opening.file_len,
+            token,
         };
         self.open
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(info_hash, opening);
         Ok(opened)
+    }
+
+    /// Make an opened stream reachable from the home network, for a TV to
+    /// fetch over AirPlay. Same token; other streams stay local-only.
+    pub async fn share_on_lan(&self, opened: &Opened) -> Result<String> {
+        let addr = {
+            let mut slot = self.lan_addr.lock().await;
+            match *slot {
+                Some(a) => a,
+                None => {
+                    let ip = lan_ip().ok_or_else(|| Error::Engine("no home network address".into()))?;
+                    let a = server::start_lan(self.targets.clone(), ip).await?;
+                    tracing::info!(%a, "sharing torrent streams on the home network for AirPlay");
+                    *slot = Some(a);
+                    a
+                }
+            }
+        };
+        let mut targets = self.targets.lock().unwrap_or_else(|e| e.into_inner());
+        let t = targets
+            .get_mut(&opened.token)
+            .ok_or_else(|| Error::Engine("that stream is closed".into()))?;
+        t.lan = true;
+        let local = format!("http://{}/", self.addr);
+        Ok(opened.url.replacen(&local, &format!("http://{addr}/"), 1))
     }
 
     fn candidates(t: &ManagedTorrent) -> Result<Vec<Candidate>> {
@@ -435,6 +468,15 @@ fn session_options(opts: &EngineOptions, ipv4_only: bool) -> SessionOptions {
         disable_upload: !opts.upload,
         ..Default::default()
     }
+}
+
+/// This machine's address on the home network: the interface the default
+/// route uses. Connecting a UDP socket sends nothing; it only picks a route.
+fn lan_ip() -> Option<std::net::IpAddr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:9").ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
 /// Bytes used by cached torrents in `dir`, without a running engine.

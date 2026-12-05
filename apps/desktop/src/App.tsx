@@ -118,7 +118,7 @@ export default function App() {
   const startedPlaying = (
     title: string,
     resumedAt: number | null,
-    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean; shareable: boolean },
+    source: { bingeGroup: string | null; addonUrl: string; streamSubtitles: AddonSubtitle[]; torrent: boolean; shareable: boolean; shareBlock: string | null },
   ) => {
     if (picking) {
       setNowPlaying({ kind: picking.kind, context: picking.context, heading: title, ...source });
@@ -164,7 +164,7 @@ export default function App() {
 
   const torrentStats = useTorrentStats(playing !== null && !!nowPlaying?.torrent);
   const airplayState = useAirplayState();
-  const canAirplay = airplayable(state, !!nowPlaying?.shareable);
+  const canAirplay = airplayable(state, !!nowPlaying?.shareable, nowPlaying?.shareBlock);
 
   const upNext = useUpNext({
     nowPlaying,

@@ -45,6 +45,7 @@ export function PlayerView({
   const [scrub, setScrub] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const airplaySlot = useRef<HTMLSpanElement>(null);
+  const bar = useRef<HTMLElement>(null);
 
   // Hide the controls after a moment without input; any movement brings them back.
   useEffect(() => {
@@ -84,6 +85,18 @@ export function PlayerView({
     };
   }, [showAirplay]);
   useEffect(() => () => void airplay.place(null), []);
+
+  // mpv draws captions into the picture, so the control bar would cover
+  // them. While it shows, lift them to just above it; then put them back
+  // where the person set them.
+  const basePos = subs.prefs?.position ?? 100;
+  useEffect(() => {
+    if (!state.loaded) return;
+    const r = bar.current?.getBoundingClientRect();
+    const lifted = r ? Math.floor((r.top / window.innerHeight) * 100) - 1 : basePos;
+    const pos = visible ? Math.max(50, Math.min(basePos, lifted)) : basePos;
+    player.set("sub-pos", pos).catch(() => {});
+  }, [visible, state.loaded, basePos]);
   const dur = state.duration ?? 0;
   const pos = scrub ?? state.position ?? 0;
   const pct = dur > 0 ? (pos / dur) * 100 : 0;
@@ -141,7 +154,7 @@ export function PlayerView({
         </div>
       )}
 
-      <footer className="control-bar glass">
+      <footer className="control-bar glass" ref={bar}>
         <div className="timeline">
           <span className="time">{formatTime(pos)}</span>
           <div className="track">

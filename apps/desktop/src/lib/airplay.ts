@@ -38,24 +38,41 @@ export function useAirplayState(): AirplayState {
   return state;
 }
 
-/** A plain http(s) link with no extra headers: something a TV can fetch. */
-export function isShareable(item: StreamItem): boolean {
-  if (item.kind.kind !== "playable") return false;
+/**
+ * Whether the TV could fetch this source itself: a plain http(s) link with
+ * no extra headers, or a torrent (shared on the home network). `null` when
+ * it can; otherwise why not.
+ */
+export function shareBlock(item: StreamItem): string | null {
+  if (item.kind.kind === "torrent") return null;
+  if (item.kind.kind !== "playable") return "AirPlay isn't available for this kind of source.";
   const headers = item.stream.behaviorHints?.proxyHeaders?.request ?? {};
-  return Object.keys(headers).length === 0;
+  if (Object.keys(headers).length > 0) {
+    return "This source needs request headers a TV can't send, so it can't AirPlay.";
+  }
+  return null;
 }
+
+export const isShareable = (item: StreamItem) => shareBlock(item) === null;
 
 /**
  * Whether the TV could play what's loaded, judged from what mpv found:
  * MP4/MOV or HLS, H.264 or HEVC, AAC or Dolby audio.
  */
-export function airplayable(state: PlayerState, shareable: boolean): { ok: boolean; reason: string } {
-  if (!shareable) return { ok: false, reason: "AirPlay isn't available for this source (torrent or protected link)." };
+export function airplayable(
+  state: PlayerState,
+  shareable: boolean,
+  block?: string | null,
+): { ok: boolean; reason: string } {
+  if (!shareable) return { ok: false, reason: block ?? "AirPlay isn't available for this source." };
   if (!state.loaded) return { ok: false, reason: "Loading…" };
   const container = state.fileFormat ?? "";
   if (!/mp4|mov|hls/.test(container)) {
     const name = container.includes("matroska") ? "MKV" : container.toUpperCase() || "this format";
-    return { ok: false, reason: `TVs can't play ${name} files over AirPlay. Choose an MP4 source.` };
+    return {
+      ok: false,
+      reason: `TVs can't play ${name} files over AirPlay yet. Choose an MP4 source; MKV support is coming.`,
+    };
   }
   if (state.videoFormat && !["h264", "hevc"].includes(state.videoFormat)) {
     return { ok: false, reason: `TVs can't play ${state.videoFormat.toUpperCase()} video over AirPlay.` };

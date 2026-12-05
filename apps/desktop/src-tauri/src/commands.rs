@@ -78,6 +78,7 @@ pub async fn player_play(
     req: PlayRequest,
 ) -> CmdResult<PlayResult> {
     let core = state.core()?;
+    let is_torrent = req.torrent.is_some();
     let url = match req.torrent {
         Some(t) => {
             let prefs = core.torrent_prefs().map_err(err)?;
@@ -96,6 +97,12 @@ pub async fn player_play(
                     },
                 )
                 .await?;
+            // The TV can't reach 127.0.0.1, so AirPlay gets a home-network
+            // link to the same stream (same one-time token).
+            if cfg!(target_os = "macos") {
+                let lan = state.torrents.share_on_lan(&opened).await;
+                crate::airplay::set_source(&app, lan);
+            }
             opened.url
         }
         None => {
@@ -113,9 +120,11 @@ pub async fn player_play(
             .map(|p| (p.position - 5.0).max(0.0))
     };
     // The TV fetches the stream itself, so only links it could reach are
-    // offered to AirPlay.
-    let shareable = crate::airplay::shareable(&url, !req.headers.is_empty());
-    crate::airplay::set_source(&app, shareable.then(|| url.clone()));
+    // offered to AirPlay. Torrents were handled above.
+    if !is_torrent {
+        let shareable = crate::airplay::shareable(&url, !req.headers.is_empty());
+        crate::airplay::set_source(&app, shareable.then(|| url.clone()));
+    }
     let opts = LoadOptions {
         start: resumed_at,
         headers: req.headers.into_iter().collect(),

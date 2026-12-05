@@ -6,6 +6,10 @@
 //! path; without the token there's nothing to fetch. The Host header must
 //! be our own address, so a web page can't reach the server through a
 //! DNS-rebinding trick.
+//!
+//! For AirPlay, a second listener can serve on the home network, because the
+//! TV fetches the file itself. It serves only files explicitly shared for
+//! that (`lan`), still behind their tokens.
 
 use std::collections::HashMap;
 use std::io::SeekFrom;
@@ -28,6 +32,8 @@ pub(crate) struct Target {
     pub mime: &'static str,
     /// Info hash, so closing a torrent can drop its tokens.
     pub info_hash: String,
+    /// Also reachable from the home network (for AirPlay).
+    pub lan: bool,
 }
 
 pub(crate) type Targets = Arc<Mutex<HashMap<String, Target>>>;
@@ -36,14 +42,26 @@ pub(crate) type Targets = Arc<Mutex<HashMap<String, Target>>>;
 struct AppState {
     targets: Targets,
     host: String,
+    /// The home-network listener: serves only targets shared with `lan`.
+    lan: bool,
 }
 
 pub(crate) async fn start(targets: Targets) -> std::io::Result<SocketAddr> {
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    serve_on(targets, std::net::IpAddr::from([127, 0, 0, 1]), false).await
+}
+
+/// Listen on the home-network address too, for AirPlay.
+pub(crate) async fn start_lan(targets: Targets, ip: std::net::IpAddr) -> std::io::Result<SocketAddr> {
+    serve_on(targets, ip, true).await
+}
+
+async fn serve_on(targets: Targets, ip: std::net::IpAddr, lan: bool) -> std::io::Result<SocketAddr> {
+    let listener = tokio::net::TcpListener::bind((ip, 0)).await?;
     let addr = listener.local_addr()?;
     let state = AppState {
         targets,
         host: addr.to_string(),
+        lan,
     };
     let app = Router::new()
         .route("/s/{token}/{*name}", get(serve))
@@ -99,7 +117,7 @@ async fn serve(
         .unwrap_or_else(|e| e.into_inner())
         .get(&token)
         .cloned();
-    let Some(target) = target else {
+    let Some(target) = target.filter(|t| !state.lan || t.lan) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut stream = match target.torrent.clone().stream(target.file_id).await {
