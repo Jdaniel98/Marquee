@@ -372,7 +372,9 @@ button:disabled {
 .poster {
   flex: none;
   width: 150px;
-  aspect-ratio: 2 / 3;
+  /* Explicit heights, not aspect-ratio: older WebKit (the macOS webview)
+     computes aspect-ratio boxes inside buttons and flex items as zero. */
+  height: 225px;
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -431,7 +433,7 @@ button:disabled {
 }
 .resume-art {
   position: relative;
-  aspect-ratio: 16 / 9;
+  height: 169px;
   background: #1b1b1f center / cover;
   display: grid;
   place-items: center;
@@ -569,7 +571,9 @@ button:disabled {
 }
 .episode-art {
   position: relative;
-  aspect-ratio: 16 / 9;
+  flex: none;
+  width: 340px;
+  height: 191px;
   border-radius: 14px;
   overflow: hidden;
   margin-bottom: 10px;
@@ -1326,7 +1330,7 @@ button:disabled {
 .up-next-art {
   flex: none;
   width: 132px;
-  aspect-ratio: 16 / 9;
+  height: 74px;
   border-radius: 10px;
   background: #1b1b1f center / cover;
 }
@@ -1370,13 +1374,11 @@ button:disabled {
 
 .poster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, 150px);
   gap: 22px 18px;
   padding: 16px 0 8px;
 }
-.poster-grid .poster {
-  width: 100%;
-}
+
 .empty-inline {
   display: flex;
   align-items: center;
@@ -1387,13 +1389,15 @@ button:disabled {
 }
 .playlist-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, 200px);
   gap: 22px;
   padding: 16px 0 48px;
 }
 .playlist-card {
   display: flex;
   flex-direction: column;
+  align-self: start;
+  justify-content: flex-start;
   gap: 4px;
   padding: 0;
   border: 0;
@@ -1421,7 +1425,8 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  aspect-ratio: 1;
+  width: 200px;
+  height: 200px;
   border-radius: 14px;
   overflow: hidden;
   background: var(--surface);
